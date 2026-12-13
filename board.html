@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-$$NONCE$$'; style-src 'unsafe-inline'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>/*STYLES*/</style></head>
+<body><aside>
+<div class="line"><strong><i>⑂</i>　议题白板</strong><button id="refresh" title="重新读取会话索引">↻</button></div>
+<div class="line"><select aria-label="选择议题" id="boards"></select><button id="add" title="新建议题">＋</button></div>
+<div class="muted label">本机会话 <span id="count"></span></div>
+<input id="search" placeholder="搜索标题、项目或会话 ID" autocomplete="off">
+<div class="filters"><button data-filter="all" class="on">全部</button><button data-filter="codex">Codex</button><button data-filter="dsh">DSH</button><button data-filter="agy">Antigravity</button></div>
+<div id="list">正在读取本机索引…</div><div id="warning"></div>
+<div class="foot">拖入会话，叠放到节点上改归属<br>点击节点右侧 ＋ 创建分支或归并</div></aside>
+<main>
+<header><div class="line"><input id="title" maxlength="64" title="编辑议题名" aria-label="议题名"><span id="status">本地保存</span></div>
+<div class="tools"><button id="undo" title="撤销最后一次白板修改">撤销</button><button id="arrange">整理树形</button><button id="fit">全览</button><button id="history">记录</button><button id="export">导出</button></div></header>
+<div id="canvas" tabindex="0">
+<div id="world"><svg id="edges"></svg><div id="nodes"></div></div>
+<div id="empty"><b>从一条主会话开始</b><p>将左侧会话拖到这里，再把其他会话拖到它上面。</p><span>也可以粘贴本地 Codex 链接或会话 ID</span></div>
+<div id="connectBar" hidden></div>
+<div id="zoom"><button id="less">−</button><button id="scale">100%</button><button id="more">＋</button></div>
+<div id="hint">拖动空白处平移　·　滚轮缩放　·　拖到节点上改归属</div>
+<div id="toast" role="status"></div>
+</div>
+<div id="inspector"><span>点击节点标题打开会话，选中卡片可记录结论或解除父子关系。</span></div>
+</main>
+<dialog id="modal"><div class="line"><b id="heading"></b><button id="close">关闭</button></div><div id="content"></div></dialog>
+<script nonce="$$NONCE$$">/*LOGIC*/</script></body></html>

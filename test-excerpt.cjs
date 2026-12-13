@@ -1,0 +1,26 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{DatabaseSync}=require('node:sqlite'),{execFileSync}=require('node:child_process');
+const home=fs.mkdtempSync(path.join(os.tmpdir(),'test-dsh-codex-')),id='00000000-1111-2222-aaaa-123456789abc';
+const sessions=path.join(home,'sessions');fs.mkdirSync(sessions);
+const file=path.join(sessions,'rollout-2026-12-12-'+id+'.jsonl'),db=new DatabaseSync(path.join(home,'state_5.sqlite'));
+db.exec('create table threads(id text, archived int, rollout_path text)');
+db.prepare('insert into threads values(?,0,?)').run(id,file);
+const read=()=>JSON.parse(execFileSync(process.execPath,['--no-warnings','worker.cjs','excerpt',id],{env:{...process.env,CODEX_HOME:home}}));
+const log=(payload,type='event_msg',day=2)=>fs.appendFileSync(file,JSON.stringify({type,payload,timestamp:new Date(day*86400000).toISOString()})+'\n');
+log({id},'session_meta');
+log({type:'agent_message',phase:'commentary',message:'progress'});assert(!read().excerpt);
+log({type:'agent_message',phase:'final_answer',message:'done'});log({type:'agent_reasoning',text:'ignore'});assert.equal(read().excerpt,'done');
+log({type:'task_complete',last_agent_message:'最近答复'});assert.equal(read().excerpt,'最近答复');
+fs.writeFileSync(file,'');
+const parent='01234567-1111-2222-aaaa-123456789abc';
+log({id,forked_from_id:parent,timestamp:new Date(86400000).toISOString()},'session_meta');
+log({type:'pad',data:'x'.repeat(2200000)});
+log({type:'user_message'},'event_msg',0);log({type:'task_complete',last_agent_message:'parent'},'event_msg',0);
+log({type:'task_complete',last_agent_message:'without user'});
+const a=read();assert.equal(a.parent,parent);assert(!a.excerpt);
+log({type:'user_message'});
+const final={type:'message',role:'assistant',phase:'final_answer',content:[{type:'output_text',text:'child'}]};
+log({...final,phase:'commentary'},'response_item');assert(!read().excerpt);
+log(final,'response_item');assert.equal(read().excerpt,'child');
+const outside=path.join(home,path.basename(file));fs.copyFileSync(file,outside);
+db.prepare('update threads set rollout_path=?').run(outside);assert(!read().excerpt);db.close();
+console.log('PASS: Codex boundaries, fork evidence, >2 MiB, final output only')

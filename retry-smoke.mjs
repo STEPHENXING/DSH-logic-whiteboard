@@ -1,0 +1,14 @@
+import {askCodex} from './codex.mjs';
+import runtime from './runtime.cjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const cwd=path.join(os.tmpdir(),'board-fiction-NKFVrz');
+const common={exe:runtime.codexPath((await runtime.apps()).codex),cwd,signal:new AbortController().signal,timeout:90000};
+const source={id:'01a26b17-501e-7b52-9a7a-3fede26b8868',text:'local'};
+console.log('new',source.id,source.text.slice(0,50));
+const fork=await askCodex({...common,id:source.id,mode:'fork',text:'刚才的灯是什么颜色？不要用工具，只回复颜色。'});
+console.log('fork',fork.id,fork.text.slice(0,50));assert.match(fork.text,/蓝/);
+const direct=await askCodex({...common,id:source.id,mode:'direct',text:'这盏灯是什么颜色？不要用工具，只回复颜色。'});
+console.log('direct',direct.id,direct.text.slice(0,50));assert.match(direct.text,/蓝/);

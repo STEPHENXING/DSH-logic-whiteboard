@@ -1,0 +1,134 @@
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {fileURLToPath}=require('node:url');
+const {DatabaseSync}=require('node:sqlite');
+const home=process.env.CODEX_HOME||path.join(os.homedir(),'.codex');
+const isId=x=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x);
+
+function readRow(file,table,idField,id,fields){
+ const db=new DatabaseSync(file,{readOnly:true});
+ try{
+  const cols=db.prepare('pragma table_info('+table+')').all().map(c=>c.name);
+  const select=fields.filter(f=>cols.includes(f));
+  if(!select.length)return;
+  return db.prepare('select '+select.join(',')+' from '+table+' where '+idField+'=?'+(table==='threads'?' and archived=0':'')).get(id);
+ }finally{db.close()}
+}
+function stateFile(){
+ const state=fs.readdirSync(home).filter(n=>/^state_\d+\.sqlite$/.test(n)).sort((a,b)=>parseInt(b.slice(6))-parseInt(a.slice(6)))[0];
+ return path.join(home,state)
+}
+function codex(id){
+ return readRow(stateFile(),'threads','id',id,['cwd','git_branch','git_sha','rollout_path'])
+}
+function inspectLog(row,id,includeAnswer){
+ const fail={reason:'未能验证会话日志，请手动摘录'};
+ if(!row?.rollout_path)return fail;
+ const root=fs.realpathSync.native(path.join(home,'sessions')),file=fs.realpathSync.native(row.rollout_path);
+ const rel=path.relative(root,file);
+ if(rel.startsWith('..')||path.isAbsolute(rel)||!path.basename(file).endsWith('-'+id+'.jsonl'))return fail;
+ const fd=fs.openSync(file,'r');
+ try{
+  const size=fs.fstatSync(fd).size;
+  function read(offset,n){
+   const buf=Buffer.alloc(Math.min(n,size-offset));
+   return buf.toString('utf8',0,fs.readSync(fd,buf,0,buf.length,offset))
+  }
+  const head=JSON.parse(read(0,65536).split('\n')[0]);
+  const m=head.payload;
+  if(head.type!=='session_meta'||(m.id||m.session_id)!==id)return fail;
+  const fork=m.forked_from_id;
+  if(fork&&!isId(fork))return fail;
+  const info={parent:fork||'',ordinal:m.forked_from_ordinal_exclusive};
+  if(!includeAnswer)return {...info,spawnedBy:m.source?.subagent?.thread_spawn?.parent_thread_id};
+  const offset=Math.max(0,size-2*1024*1024),created=Date.parse(m.timestamp||head.timestamp);
+  let eligible=!fork,answer='';
+  for(const line of read(offset,size-offset).split('\n').slice(offset?1:0)){
+   let e;try{e=JSON.parse(line)}catch{continue}
+   const p=e?.payload;if(!p)continue;
+   if(fork&&!(Date.parse(e.timestamp)>created))continue;
+   const msg=e.type==='event_msg',response=e.type==='response_item'&&p.type==='message';
+   if((msg&&p.type==='user_message')||(response&&p.role==='user'))eligible=true;
+   if(!eligible)continue;
+   let text;
+   if(msg&&p.type==='task_complete')text=p.last_agent_message;
+   if(msg&&p.type==='agent_message'&&p.phase==='final_answer')text=p.message;
+   if(response&&p.role==='assistant'&&p.phase==='final_answer'&&Array.isArray(p.content))
+    text=p.content.filter(c=>c.type==='output_text'&&typeof c.text==='string').map(c=>c.text).join('\n');
+   if(typeof text==='string'&&text.trim())answer=text.trim()
+  }
+  return answer?{...info,excerpt:answer.length>3900?answer.slice(0,3900)+'…（已截断）':answer}:
+   {...info,reason:fork?'未找到可验证的分支独立答复，请手动摘录':'日志尾部没有最终答复，请手动摘录'}
+ }finally{fs.closeSync(fd)}
+}
+function details(type,id){
+ if(!isId(id))return {};
+ if(type==='agy'){
+  const row=readRow(path.join(os.homedir(),'.gemini','antigravity','conversation_summaries.db'),'conversation_summaries','conversation_id',id,['workspace_uris']);
+  const dirs=[];
+  for(const raw of JSON.parse(row?.workspace_uris||'[]')){
+   try{
+    const u=new URL(raw);
+    if(/^file:\/\/\//i.test(raw)&&u.protocol==='file:'&&!u.host)dirs.push(fileURLToPath(u))
+   }catch{}
+  }
+  return {dirs:[...new Set(dirs)]}
+ }
+ if(type!=='codex')return {};
+ const row=codex(id);
+ let info;try{info=inspectLog(row,id,false)}catch{}
+ return {dirs:row?.cwd?[row.cwd]:[],historic:row?.git_branch,commit:row?.git_sha?.slice(0,9),parent:info?.parent,ordinal:info?.ordinal}
+}
+// Only inspect explicit parent identifiers. Never infer family from titles or common projects.
+function relatives(type,id){
+ if(!['codex','agy'].includes(type)||!isId(id))throw Error('Invalid session');
+ const pairs=new Map();
+ function add(p,c,kind){
+  if((p!==id&&c!==id)||p===c||!isId(p)||!isId(c))return;
+  const parent=type+':'+p,child=type+':'+c,key=parent+'/'+child;
+  if(!pairs.has(key))pairs.set(key,{parent,child,kind})
+ }
+ let missingHead=false;
+ if(type==='codex'){
+  const db=new DatabaseSync(stateFile(),{readOnly:true});
+  try{
+   const cols=new Set(db.prepare('PRAGMA table_info(threads)').all().map(c=>c.name));
+   const fields=['id','rollout_path','forked_from_id','attached_thread_parent_id'].filter(k=>cols.has(k));
+   for(const row of db.prepare('SELECT '+fields.join(',')+' FROM threads WHERE archived=0').iterate()){
+    if(!isId(row.id))continue;
+    let info;
+    try{info=inspectLog(row,row.id,false)}catch{}
+    if(row.id===id&&info?.parent===undefined)missingHead=true;
+    add(info?.parent||row.forked_from_id,row.id,'fork');
+    add(info?.spawnedBy,row.id,'spawn');
+    add(row.attached_thread_parent_id,row.id,'attached')
+   }
+   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='thread_spawn_edges'").get()){
+    for(const r of db.prepare('SELECT parent_thread_id,child_thread_id FROM thread_spawn_edges WHERE parent_thread_id=? OR child_thread_id=?').all(id,id))
+     add(r.parent_thread_id,r.child_thread_id,'spawn')
+   }
+  }finally{db.close()}
+ }else{
+  const db=new DatabaseSync(path.join(os.homedir(),'.gemini','antigravity','conversation_summaries.db'),{readOnly:true});
+  try{
+   if(db.prepare('pragma table_info(conversation_summaries)').all().some(c=>c.name==='parent_conversation_id'))
+    for(const r of db.prepare('SELECT conversation_id,parent_conversation_id FROM conversation_summaries WHERE conversation_id=? OR parent_conversation_id=?').all(id,id))
+     add(r.parent_conversation_id,r.conversation_id,'native');
+   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_parents'").get())
+    for(const r of db.prepare('SELECT conversation_id,parent_id FROM conversation_parents WHERE conversation_id=? OR parent_id=?').all(id,id))
+     add(r.parent_id,r.conversation_id,'native')
+  }finally{db.close()}
+ }
+ const links=[...pairs.values()],wanted=new Set(links.flatMap(r=>[r.child,r.parent]));
+ wanted.add(type+':'+id);
+ const items=require('./catalog').catalog().items.filter(i=>wanted.has(i.key));
+ return {links,items,missingHead}
+}
+const [action,key,id]=process.argv.slice(2);
+let result={};
+if(action==='relatives')result=relatives(key,id);
+if(action==='list')result=require('./catalog').catalog();
+if(action==='detail'){try{result=details(key,id)}catch{result={dirs:[]}}}
+if(action==='excerpt'&&isId(key)){
+ try{result=inspectLog(codex(key),key,true)}catch{result={reason:'日志不可读或头部不完整，请手动摘录'}}
+}
+process.stdout.write(JSON.stringify(result));
