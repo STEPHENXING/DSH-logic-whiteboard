@@ -1,4 +1,4 @@
-const {chromium}=require('../../tarobird/client/node_modules/playwright'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
+const {chromium}=require(process.env.BOARD_PLAYWRIGHT||'../../tarobird/client/node_modules/playwright'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
 (async()=>{
 const {storage,createHandler}=await import('./host.mjs');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'board-test-')),store=storage(dir);
