@@ -1,4 +1,5 @@
 import {describe} from './git.mjs';
+import {traceService} from './trace.mjs';
 import {bridge} from './bridge.mjs';
 import {validExtras,validAnswer,validJob,jobManager} from './synthesis.mjs';
 import fs from 'node:fs';
@@ -69,7 +70,7 @@ export function storage(dir=base){
    return {event:'saved',rev:next}
   }finally{if(fd!==undefined){fs.closeSync(fd);fs.unlinkSync(lock)}}
  }
- return {load,save}
+ return {load,save,dir}
 }
 // An ordinary DSH fork may omit parentSession. The last inherited cut
 // identifies the exact source prefix, including any older fork markers.
@@ -138,8 +139,23 @@ async function dshRelations(key,records,readSession){
 export function createHandler(store=storage(),query=worker,options={}){
  const items=new Map(),driver=bridge(options,query,items);
  const jobs=jobManager(store,driver.execute);
+ const trace=traceService(store.dir||base,async key=>{
+  if(key.startsWith('dsh:')){
+   const records=await options.sessions?.(),h=records?.find(r=>r.header?.id===key.slice(4))?.header;
+   return h?{dirs:h.cwd?[h.cwd]:[]}:null
+  }
+  const i=items.get(key);
+  return i?query('detail',i.type,i.id):null
+ });
  const tip=text=>({event:'tip',text});
  async function action(m){
+  if(m.action==='gitTrace')return trace(m);
+  if(m.action==='gitHints'){
+   const i=items.get(m.key);
+   if(i?.type!=='codex')return {error:'只支持已索引的 Codex 会话。'};
+   const r=await query('gitHints',i.id);
+   return r.hints?{hints:r.hints,partial:r.partial}:{error:'日志不可用，仍可手动关联。'}
+  }
   if(m.action==='ready'||m.action==='reload'){
    const c=await query('list');
    items.clear();for(const i of c.items)if(uuid.test(i.id)&&i.key===i.type+':'+i.id)items.set(i.key,i);

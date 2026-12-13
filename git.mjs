@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 const run=promisify(execFile);
 export function localPath(input){
  if(typeof input!=='string'||input.length>4096)return '';
- const raw=input.replace(/^\\\\\?\\(?=[A-Za-z]:\\)/,'');
+ const raw=input.replaceAll('/','\\').replace(/^\\\\\?\\(?=[A-Za-z]:\\)/,'');
  if(!/^[a-z]:\\[^:*\x00-\x1f?"<>|]*$/i.test(raw))return '';
  return path.win32.normalize(raw)
 }

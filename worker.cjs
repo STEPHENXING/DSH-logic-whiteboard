@@ -39,6 +39,28 @@ function inspectLog(row,id,includeAnswer){
   const fork=m.forked_from_id;
   if(fork&&!isId(fork))return fail;
   const info={parent:fork||'',ordinal:m.forked_from_ordinal_exclusive};
+  if(includeAnswer==='git'){
+   // Read the bounded tail on explicit request only. Return no transcript or shell output.
+   const offset=Math.max(0,size-16*1024*1024),created=Date.parse(m.timestamp||head.timestamp);
+   const hints=new Set(),calls=new Set();
+   let eligible=!fork;
+   for(const line of read(offset,size-offset).split('\n').slice(offset?1:0)){
+    if(!/exec_command_end|function_call|custom_tool_call|user_message/.test(line))continue;
+    let e;try{e=JSON.parse(line)}catch{continue}
+    const p=e?.payload;if(!p||fork&&!(Date.parse(e.timestamp)>created))continue;
+    if(e.type==='event_msg'&&p.type==='user_message')eligible=true;
+    if(!eligible)continue;
+    let text;
+    if(e.type==='event_msg'&&p.type==='exec_command_end'&&p.exit_code===0)text=p.stdout||p.aggregated_output;
+    if(e.type==='response_item'&&p.call_id){
+     if(['function_call','custom_tool_call'].includes(p.type)&&['exec_command','exec','functions.exec','shell_command'].includes(p.name))calls.add(p.call_id);
+     if(['function_call_output','custom_tool_call_output'].includes(p.type)&&calls.delete(p.call_id))text=p.output;
+    }
+    if(typeof text!=='string')continue;
+    for(const match of text.matchAll(/(?:^|\n)\[[^\]\r\n]{1,200} ([a-f0-9]{7,64})\] [^\r\n]+/g))hints.add(match[1]);
+   }
+   return {hints:[...hints].slice(-100),partial:!!offset||hints.size>100}
+  }
   if(!includeAnswer)return {...info,spawnedBy:m.source?.subagent?.thread_spawn?.parent_thread_id};
   const offset=Math.max(0,size-2*1024*1024),created=Date.parse(m.timestamp||head.timestamp);
   let eligible=!fork,answer='';
@@ -76,7 +98,7 @@ function details(type,id){
  if(type!=='codex')return {};
  const row=codex(id);
  let info;try{info=inspectLog(row,id,false)}catch{}
- return {dirs:row?.cwd?[row.cwd]:[],historic:row?.git_branch,commit:row?.git_sha?.slice(0,9),parent:info?.parent,ordinal:info?.ordinal}
+ return {dirs:row?.cwd?[row.cwd]:[],historic:row?.git_branch,commit:row?.git_sha,parent:info?.parent,ordinal:info?.ordinal}
 }
 // Only inspect explicit parent identifiers. Never infer family from titles or common projects.
 function relatives(type,id){
@@ -128,6 +150,9 @@ let result={};
 if(action==='relatives')result=relatives(key,id);
 if(action==='list')result=require('./catalog').catalog();
 if(action==='detail'){try{result=details(key,id)}catch{result={dirs:[]}}}
+if(action==='gitHints'&&isId(key)){
+ try{result=inspectLog(codex(key),key,'git')}catch{result={}}
+}
 if(action==='excerpt'&&isId(key)){
  try{result=inspectLog(codex(key),key,true)}catch{result={reason:'日志不可读或头部不完整，请手动摘录'}}
 }

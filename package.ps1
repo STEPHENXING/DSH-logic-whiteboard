@@ -1,8 +1,8 @@
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $files=@(node -e "console.log(require('./install.cjs').files.join('\n'))") + @('Install.cmd','Disable.cmd','install.cjs','README.md')
-if ($LASTEXITCODE -ne 0 -or $files.Count -ne 17) {throw 'Bad file list'}
-$zip=Join-Path (Split-Path $PSScriptRoot) 'DSH-Thread-Board-0.4.1-Windows.zip'
+if ($LASTEXITCODE -ne 0 -or $files.Count -ne 20) {throw 'Bad file list'}
+$zip=Join-Path (Split-Path $PSScriptRoot) 'DSH-Thread-Board-0.5.0-Windows.zip'
 Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
 $hash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
 Set-Content -LiteralPath ($zip+'.sha256') -Encoding ascii -Value ($hash.ToLower()+'  '+[IO.Path]::GetFileName($zip))
