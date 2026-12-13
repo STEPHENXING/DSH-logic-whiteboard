@@ -1,4 +1,4 @@
-const {chromium}=require('../../tarobird/client/node_modules/playwright'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
+const {chromium}=require(process.env.BOARD_PLAYWRIGHT||'./dev/node_modules/playwright'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
 (async()=>{
 const {storage,createHandler}=await import('./host.mjs');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'board-test-')),store=storage(dir);
@@ -7,7 +7,7 @@ const testCodex=process.argv.includes('--codex'),testId=testCodex?crypto.randomU
 const post=m=>handler(new Request('http://localhost/',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(m)})).then(r=>r.json());
 await post({action:'ready'});assert.equal((await post({action:'open',key:'codex:../../bad'})).event,'tip');
 assert.equal((await post({action:'save',data:{boards:[]}})).event,'failed');
-const b=await chromium.launch({executablePath:process.env.LOCALAPPDATA+'/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-win64/chrome-headless-shell.exe'});
+const b=await chromium.launch({executablePath:process.env.BOARD_CHROMIUM||undefined});
 try{
  const page=await b.newPage({viewport:{width:1480,height:920}});page.setDefaultTimeout(4000);await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async x=>window.testClip=x,readText:async()=>window.testClip}}));const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});

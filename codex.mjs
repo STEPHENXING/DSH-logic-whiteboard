@@ -52,7 +52,7 @@ export function askCodex({exe,cwd,id,mode,text,signal,onCreated,timeout=300000,l
   });
   (async()=>{
    if(signal.aborted)return cancel();
-   await rpc('initialize',{clientInfo:{name:'tarobird_board',version:'0.4.3'}});
+   await rpc('initialize',{clientInfo:{name:'tarobird_board',version:'0.5.1'}});
    send({method:'initialized'});
    if(id){
     const r=await rpc('thread/read',{threadId:id,includeTurns:false});

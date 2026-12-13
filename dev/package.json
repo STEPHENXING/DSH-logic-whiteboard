@@ -1,0 +1,7 @@
+{
+  "name": "thread-board-tests",
+  "private": true,
+  "devDependencies": {
+    "playwright": "1.65.0"
+  }
+}

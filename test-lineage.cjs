@@ -1,4 +1,4 @@
-const {chromium}=require('../../tarobird/client/node_modules/playwright'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
+const {chromium}=require(process.env.BOARD_PLAYWRIGHT||'./dev/node_modules/playwright'),assert=require('node:assert/strict'),fs=require('fs'),os=require('os'),path=require('path');
 (async()=>{
 const {storage,createHandler}=await import('./host.mjs');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'board-test-')),store=storage(dir);
@@ -20,7 +20,7 @@ if(agParent){const r=await post({action:'relatives',key:'agy:'+agParent.id});ass
 const node=(key,x,parent='')=>({key,x,y:0,parent,note:'不丢失',title:'合成测试'});
 const seed=nodes=>store.save({index:0,boards:[{name:'测试',nodes,log:[]}]},store.load().rev);
 seed([node(main.key,0)]);
-const b=await chromium.launch({executablePath:process.env.LOCALAPPDATA+'/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-win64/chrome-headless-shell.exe'});
+const b=await chromium.launch({executablePath:process.env.BOARD_CHROMIUM||undefined});
 try{
  const page=await b.newPage({viewport:{width:1010,height:768}});page.setDefaultTimeout(4000);await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async x=>window.testClip=x,readText:async()=>window.testClip}}));const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});

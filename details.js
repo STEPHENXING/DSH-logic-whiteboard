@@ -101,7 +101,7 @@ async function gitInfo(p,n,s){
  try{
   const r=await request({action:'detail',key:n.key});
   if(!p.live())return;
-  s.replaceChildren(el('h3','','Git 工作区'));
+  s.replaceChildren(el('h3','','Git 工作区'),button('查看提交图与会话关联 →',()=>openTrace(n.key),'trace-entry'));
   if(!r.locations?.length)s.append(el('div','muted','此会话没有可验证的本地工作目录。'));
   for(const g of r.locations||[]){
    if(g.root)fact(s,'Worktree',g.root);
@@ -110,7 +110,7 @@ async function gitInfo(p,n,s){
    else fact(s,'当前分支',g.branch+'  ·  '+g.head)
   }
   if(r.more)fact(s,'其他目录','还有 '+r.more+' 个目录未展示');
-  if(r.historic||r.commit)fact(s,'会话记录',[r.historic,r.commit].filter(Boolean).join('  ·  '));
+  if(r.historic||r.commit)fact(s,'会话记录位置',[r.historic,r.commit?.slice(0,9)].filter(Boolean).join('  ·  '));
   if(r.parent){
    const key='codex:'+r.parent;
    fact(s,'原生分支自',item(key)?.title||r.parent);
@@ -126,6 +126,8 @@ function openDetail(n){
  if(n.sources)return editMerge(n);
  const p=editor('节点详情',n,'details');
  const git=section('Git 工作区','正在读取本地目录…');
+ git.classList.add('git-entry');
+ git.onclick=e=>{if(!e.target.closest('button'))openTrace(n.key)};
  p.c.append(el('h2','wrap',name(n.key)),git);
  if(n.nativeParents?.length){const rel=section('原 Agent 父会话','橙色虚线表示与白板归属不同的原生关系。');for(const k of n.nativeParents){const b=button(name(k),()=>{exitEditor();if(!p.live())node(k)?center(node(k)):send('open',{key:k})});b.disabled=!node(k)&&!item(k);rel.append(b)}p.c.append(rel)}
  if(n.branchError)p.c.append(el('div','bad','首轮待核对 · '+n.branchError));

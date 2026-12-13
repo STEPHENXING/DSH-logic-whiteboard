@@ -21,6 +21,14 @@ log({type:'user_message'});
 const final={type:'message',role:'assistant',phase:'final_answer',content:[{type:'output_text',text:'child'}]};
 log({...final,phase:'commentary'},'response_item');assert(!read().excerpt);
 log(final,'response_item');assert.equal(read().excerpt,'child');
+const gitHints=()=>JSON.parse(execFileSync(process.execPath,['--no-warnings','worker.cjs','gitHints',id],{env:{...process.env,CODEX_HOME:home}}));
+log({type:'exec_command_end',exit_code:0,stdout:'[main 1111111] inherited'},'event_msg',0);
+log({type:'agent_message',message:'[main 2222222] not a tool result'});
+log({type:'exec_command_end',exit_code:1,stdout:'[main 3333333] failure'});
+log({type:'exec_command_end',exit_code:0,stdout:'[main 4444444] title\n secret sample'});
+log({type:'custom_tool_call',call_id:'x',name:'exec'},'response_item');
+log({type:'custom_tool_call_output',call_id:'x',output:'[feature/card 5555555] title'},'response_item');
+assert.deepEqual(gitHints().hints,['4444444','5555555']);
 const outside=path.join(home,path.basename(file));fs.copyFileSync(file,outside);
 db.prepare('update threads set rollout_path=?').run(outside);assert(!read().excerpt);db.close();
 console.log('PASS: Codex boundaries, fork evidence, >2 MiB, final output only')
