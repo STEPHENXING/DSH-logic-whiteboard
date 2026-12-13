@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const runtime=require('./runtime.cjs'),{randomUUID}=require('node:crypto');
 const name='@tarobird/dsh-thread-board',spec='file:./tarobird-packages/dsh-thread-board';
-const files=['package.json','host.mjs','client.js','worker.cjs','git.mjs','synthesis.mjs','catalog.js','antigravity.ps1','cordis.patch.yml','runtime.cjs','shared.cjs','bridge.mjs','codex.mjs'];
+const files=['package.json','host.mjs','client.js','worker.cjs','ag-native.cjs','git.mjs','synthesis.mjs','catalog.js','antigravity.ps1','cordis.patch.yml','runtime.cjs','shared.cjs','bridge.mjs','codex.mjs'];
 const json=file=>JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,''));
 function install(home,mode='install',hook=()=>{}){
  const base=path.join(home,'.dsh/profiles/desktop'),manifest=path.join(base,'package.json');

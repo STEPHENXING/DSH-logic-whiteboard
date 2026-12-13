@@ -5,7 +5,7 @@ import runtime from './runtime.cjs';
 import fs from 'node:fs';
 const canonical=p=>fs.realpathSync.native(localPath(p)).toLowerCase();
 const same=(a,b)=>!!localPath(a)&&!!localPath(b)&&canonical(a)===canonical(b);
-export function askCodex({exe,cwd,id,mode,text,signal,timeout=300000,launch=spawn}){
+export function askCodex({exe,cwd,id,mode,text,signal,onCreated,timeout=300000,launch=spawn}){
  if(!exe||!localPath(cwd))throw Error('缺少 Codex 原生程序或本地项目目录');
  return new Promise((resolve,reject)=>{
   const flags=['apps','hooks','plugins','shell_tool','unified_exec','multi_agent'].flatMap(f=>['-c','features.'+f+'=false']);
@@ -52,7 +52,7 @@ export function askCodex({exe,cwd,id,mode,text,signal,timeout=300000,launch=spaw
   });
   (async()=>{
    if(signal.aborted)return cancel();
-   await rpc('initialize',{clientInfo:{name:'tarobird_board',version:'0.4.1'}});
+   await rpc('initialize',{clientInfo:{name:'tarobird_board',version:'0.4.3'}});
    send({method:'initialized'});
    if(id){
     const r=await rpc('thread/read',{threadId:id,includeTurns:false});
@@ -65,6 +65,7 @@ export function askCodex({exe,cwd,id,mode,text,signal,timeout=300000,launch=spaw
      (id&&(mode==='fork'?(id===t.id||t.forkedFromId!==id):t.id!==id))||t.status?.type==='active'||
      result.approvalPolicy!=='never'||result.sandbox?.type!=='readOnly')throw Error('Codex 会话归属或只读权限无法验证，未发出问题');
    threadId=t.id;
+   onCreated?.(threadId);
    await rpc('turn/start',{threadId,input:[{type:'text',text,text_elements:[]}],approvalPolicy:'never'});
    if(!turnId)throw Error('未收到 Codex 轮次标识')
   })().catch(e=>finish(e.message))

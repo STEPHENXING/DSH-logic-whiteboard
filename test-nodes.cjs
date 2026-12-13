@@ -58,7 +58,7 @@ try{
  await page.getByText('Fork 并发送').click();await page.getByText('请填写首条消息。').waitFor();
  const msg=page.getByPlaceholder('输入新分支的第一条消息');
  await msg.fill('仅发送这句');await page.getByText('Fork 并发送').click();
- await page.getByText('回到画布',{exact:true}).click();assert(await page.locator('#undo').isDisabled());
+ await page.locator('#modal').waitFor({state:'hidden'});assert(await page.locator('#undo').isDisabled());
  await load();await page.locator('.nativeTree').first().waitFor({state:'attached',timeout:8000});
  assert.equal(dispatched.length,1);assert.equal(dispatched[0].mode,'fork');assert.equal(dispatched[0].text,'仅发送这句');assert.equal(dispatched[0].id,items[0].id);
  assert.equal(nodes().at(-1).parent,items[0].key);assert.equal(nodes().at(-1).nativeParents[0],items[0].key);
@@ -67,7 +67,7 @@ try{
  await msg.fill('另一分支');await page.getByText('新建会话并发送').click();
  await page.getByText('请确认 DSH 权限。').waitFor();
  await page.locator('input[type=checkbox]').check();await page.getByText('新建会话并发送').click();
- await page.getByText('回到画布',{exact:true}).click();await page.click('#add');await wait(2300);
+ await page.locator('#modal').waitFor({state:'hidden'});await page.click('#add');await wait(2300);
  assert.equal(dispatched.length,2);assert.equal(dispatched[1].type,'dsh');assert.equal(dispatched[1].id,undefined);
  assert.equal(nodes().at(-1).parent,items[0].key);assert.equal(nodes().at(-1).nativeParents,undefined);
  assert.equal(store.load().data.boards[1].nodes.length,0);

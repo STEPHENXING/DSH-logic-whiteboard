@@ -121,3 +121,5 @@ dialog{width:min(680px,92vw);box-shadow:0 16px 80px #0e244526}dialog::backdrop{b
 .editor .permission{display:flex;align-items:center;gap:6px}
 
 .actionIcon svg{position:static;width:21px;height:21px}
+
+.node .port{touch-action:none;cursor:crosshair}.node .port.wiring{opacity:1;color:white;background:#285ed4}.node.wireTarget{outline:3px solid #219983;outline-offset:3px;background:#e7fbf4}.mergeCard.wireTarget{outline-color:#285ed4;background:#e4efff}#edges path.wirePreview{stroke:#3165da;stroke-width:2.5;stroke-dasharray:6 4;fill:none;pointer-events:none;vector-effect:non-scaling-stroke}

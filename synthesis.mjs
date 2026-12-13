@@ -10,9 +10,17 @@ import shared from './shared.cjs';
 export const validAnswer=a=>a&&bounded(a.advice,32000)&&Array.isArray(a.results)&&a.results.length===5&&a.results.every(t=>bounded(t,5000));
 const targetKey=k=>typeof k==='string'&&/^(codex|dsh):[\w.:-]{1,180}$/.test(k);
 const extraction=x=>x&&['fork','direct'].includes(x.mode)&&bounded(x.ask,4000)&&x.ask.trim();
+const agID=x=>typeof x==='string'&&/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(x);
+function validBranch(j){
+ if(j.drop!==undefined&&![j.drop?.x,j.drop?.y].every(v=>Number.isFinite(v)&&Math.abs(v)<9999000))return false;
+ if(!bounded(j.ask,4000))return false;
+ if(j.target==='agy')return j.mode==='observe'&&j.cwd===''&&Number.isSafeInteger(j.expiresAt)&&
+  Array.isArray(j.baseline)&&j.baseline.length<=10000&&j.baseline.every(agID);
+ return ['codex','dsh'].includes(j.target)&&bounded(j.cwd,4096)&&!!j.cwd&&!!j.ask.trim()&&(j.target!=='dsh'||j.consent===true)
+}
 export const validJob=j=>j&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(j.id)&&/^[0-9a-f]{64}$/.test(j.hash)&&
  (j.consent===undefined||typeof j.consent==='boolean')&&
- (j.kind==='branch'?['codex','dsh'].includes(j.target)&&bounded(j.cwd,4096)&&!!j.cwd&&bounded(j.ask,4000)&&!!j.ask.trim()&&(j.target!=='dsh'||j.consent===true):
+ (j.kind==='branch'?validBranch(j):
  j.kind==='extract'?Number.isInteger(j.index)&&j.index>=0&&j.index<12&&!!extraction(j):
  (j.kind===undefined||j.kind==='research')&&(j.target===undefined||j.target==='agy'||(['codex','dsh'].includes(j.target)&&bounded(j.cwd,4096))));
 export const validExtras=n=>(n.topic===undefined||bounded(n.topic,4000))&&(!n.targetKey||targetKey(n.targetKey))&&
@@ -21,6 +29,7 @@ export const validExtras=n=>(n.topic===undefined||bounded(n.topic,4000))&&(!n.ta
 export function payload(card){
  const data=shared.material(card),{route,question,sources}=data;
  if(route.kind==='branch'){
+  if(route.target==='agy'&&(!card.key.startsWith('agy:')||!agID(card.key.slice(4))))throw Error('仅可跟踪原生分支');
   if(card.sources||!validJob(card.pendingJob)||!/^(codex|dsh|agy):[\w.:-]{1,180}$/.test(card.key))throw Error('分支参数无效');
   return data
  }
@@ -78,7 +87,19 @@ export function jobManager(store,runner=generate){
   const j=m.job;
   if(!validJob(j))return fail('任务标识无效');
   const found=jobs.get(j.id);
+  if(m.action==='synthesizeStop'){
+   if(!found?.controller||found.hash!==j.hash||j.kind!=='branch'||j.mode!=='observe'||j.target!=='agy')return fail('无法匹配跟踪任务');
+   if(found.result.state==='running'&&!found.result.session)found.controller.abort();
+   return found.result
+  }
   if(found)return found.hash===j.hash?found.result:fail('材料已改变，请重新生成。');
+  if(j.kind==='branch'){
+   try{
+    const key=store.recall?.(j);
+    if(key)return {...fail('分支已创建，服务重启后请核对首轮答复。'),session:{
+     key,id:key.slice(j.target.length+1),type:j.target,mode:j.target,title:j.ask.slice(0,160)||'Antigravity 分支',folder:j.cwd}}
+   }catch{return fail('无法核实分支回执，请先检查客户端。')}
+  }
   if(m.action==='synthesizeStatus')return {state:'missing',message:'服务已重启或任务过期，请核对客户端，避免重复发送。'};
   const r=store.load();
   if(r.rev!==m.rev)return fail('白板版本已变化，请重新打开。');
@@ -88,16 +109,29 @@ export function jobManager(store,runner=generate){
   try{data=payload(cards[0])}catch{return fail('请检查问题与材料是否满足要求。')}
   if(fingerprint(data)!==j.hash)return fail('问题或材料已变更，请重新核对。');
   const entry={hash:j.hash,result:{state:'running'}};
+  if(data.route.kind==='branch'&&data.route.target==='agy')entry.controller=new AbortController();
   const busy=[...jobs.values()].some(x=>x.result.state==='running');
   jobs.set(j.id,entry);
   const finish=result=>{
-   entry.result=result;
+   entry.result=entry.result.session?{...result,session:entry.result.session}:result;
    entry.timer=setTimeout(()=>jobs.delete(j.id),1800000);
    entry.timer.unref?.()
   };
+  function onCreated(session){
+   entry.result={state:'running',session};
+   try{store.remember?.(j,session.key)}
+   catch{throw Error('分支已创建，但无法保存回执，未发送首条消息。')}
+  }
+  const signal=entry.controller?AbortSignal.any([controller.signal,entry.controller.signal]):controller.signal;
   if(busy)finish(fail('另一张卡正在生成，请稍后再试。'));
-  else Promise.resolve().then(()=>runner(data,controller.signal)).then(answer=>finish({state:'ready',answer}),
-    e=>finish(fail(e.message?.startsWith('E')?'无法完成生成，请检查本机环境。':String(e.message).slice(0,200))));
+  else Promise.resolve().then(()=>runner(data,signal,j.kind==='branch'?onCreated:undefined)).then(answer=>{
+   if(entry.controller&&answer.stopped)return finish({state:'stopped',message:answer.stopped});
+   if(entry.controller&&answer.verify)return finish({state:'verify',message:answer.verify});
+   finish({state:'ready',answer})
+  },e=>{
+   if(entry.controller?.signal.aborted&&!entry.result.session)return finish({state:'stopped',message:'已停止等待，原会话不受影响。'});
+   finish(fail(e.message?.startsWith('E')?'无法完成生成，请检查本机环境。':String(e.message).slice(0,200)))
+  });
   return entry.result
  }
  return {action,dispose(){controller.abort();for(const j of jobs.values())clearTimeout(j.timer);jobs.clear()}}

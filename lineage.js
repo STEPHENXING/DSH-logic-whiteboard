@@ -29,7 +29,7 @@ async function importFamily(anchor){
  try{
   const r=await request({action:'relatives',key:k});
   if(signal.aborted)return;
-  if(where!==board()||anchor!==node(k)||editing||drag||conflict)return tip('白板已变化，请重新导入。');
+  if(where!==board()||anchor!==node(k)||editing||drag||wire||conflict)return tip('白板已变化，请重新导入。');
   if(!r.links)return tip(r.text||'无法读取原会话关系，请刷新后重试。');
   const available=new Map((type==='dsh'?sessions():r.items).map(i=>[i.key,i]));
   if(!available.has(k))return tip('原会话不在当前可用索引中，请检查是否已归档。');
@@ -68,6 +68,7 @@ async function importFamily(anchor){
     }
     i++;family.push(related);
     const [p,c]=dir<0?[related,anchor]:[anchor,related];
+    if(p.generationError?.endsWith('核对 '+c.key.slice(type.length+1)))p.generationError='';
     c.nativeParents??=[];
     if(!c.nativeParents.includes(p.key)){c.nativeParents.push(p.key)}
     if(!c.parent&&!c.manualRoot&&!desc(c,p))c.parent=p.key;

@@ -66,13 +66,13 @@ window.__ModuleLoader__.load({id:"@tarobird/dsh-thread-board",factory:require=>{
       response.items.push(...sessions());
       try{response.sidebar=JSON.parse(localStorage.getItem(prefs))}catch{}
      }
-     if(response.event==='find'){await copy(response.title);return tip('未命中 Antigravity 侧栏，已复制标题，请在客户端搜索')}
+     if(response.event==='find'){await copy(response.title);return tip('未命中 Antigravity 侧栏，已复制标题，请在客户端搜索 · '+response.id)}
      emit(response)
     }catch(e){emit({event:'failed',text:'操作失败 · '+e.message.slice(0,100)})}
    })
   }};
   /*BOARD*/
-  const resize=new ResizeObserver(()=>{if(loaded&&!drag)fit()});resize.observe($('canvas'));
+  const resize=new ResizeObserver(()=>{if(loaded&&!drag&&!wire&&!plusMenu)fit()});resize.observe($('canvas'));
   return ()=>{controller.abort();resize.disconnect();clearTimeout(toastTimer);root.replaceChildren()}
  }
  return {inject:['slots','sessions','workspaces','uiWorkspace'],apply}

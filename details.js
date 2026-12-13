@@ -128,13 +128,19 @@ function openDetail(n){
  const git=section('Git 工作区','正在读取本地目录…');
  p.c.append(el('h2','wrap',name(n.key)),git);
  if(n.nativeParents?.length){const rel=section('原 Agent 父会话','橙色虚线表示与白板归属不同的原生关系。');for(const k of n.nativeParents){const b=button(name(k),()=>{exitEditor();if(!p.live())node(k)?center(node(k)):send('open',{key:k})});b.disabled=!node(k)&&!item(k);rel.append(b)}p.c.append(rel)}
+ if(n.branchError)p.c.append(el('div','bad','首轮待核对 · '+n.branchError));
  if(n.generationError)p.c.append(el('div','bad',n.generationError));
+ const checked=el('input');checked.type='checkbox';
+ if(n.branchError){
+  const label=el('label','permission');
+  label.append(checked,doc.createTextNode('我已核对首轮答复，保存后移除提示'));p.c.append(label)
+ }
  const values=notebook(p,n);
  const open=button('打开原会话 ↗',()=>{exitEditor();if(!p.live())send('open',{key:n.key})});
  open.disabled=!item(n.key);
  footer(p,open,button('保存详情',async()=>{
   try{
-   if(await commit(p,{...n,...values()},'更新节点详情 · '+name(n.key)))p.close()
+   if(await commit(p,{...n,...values(),...(checked.checked?{branchError:''}:{})},'更新节点详情 · '+name(n.key)))p.close()
   }catch(e){feedback(p.message,e.message,true)}
  },'primary'));
  gitInfo(p,n,git)

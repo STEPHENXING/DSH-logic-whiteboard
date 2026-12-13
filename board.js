@@ -16,9 +16,11 @@ function save(text){
 }
 function desc(n,p){for(let i=0;p&&i<=board().nodes.length;i++,p=node(p.parent))if(p===n)return true;return false}
 function shown(n){let p=node(n.parent);while(p){if(p.folded)return false;p=node(p.parent)}return true}
-function clearSpot(x,y,skip){
- while(board().nodes.some(n=>n!==skip&&Math.abs(n.x-x)<236&&Math.abs(n.y-y)<128))y+=140;
- return {x,y}
+function clearSpot(x,y,skip,b=board()){
+ for(let i=0;;i++){
+  const yy=y+(i%2?1:-1)*Math.ceil(i/2)*140;
+  if(!b.nodes.some(n=>n!==skip&&Math.abs(n.x-x)<236&&Math.abs(n.y-yy)<128))return {x,y:yy}
+ }
 }
 function moveBranch(n,dx,dy){n.x+=dx;n.y+=dy;kids(n.key).forEach(c=>moveBranch(c,dx,dy))}
 function addOrMove(k,p,x,y){
@@ -152,6 +154,7 @@ function edges(){
  }
 }
 function renderNodes(){
+ cancelWire();
  closePlus();
  $('nodes').replaceChildren();$('empty').hidden=!!board().nodes.length;
  for(const n of board().nodes.filter(shown)){
@@ -161,10 +164,10 @@ function renderNodes(){
   if(n.sources){renderMerge(n,b,top);continue}
   b.oncontextmenu=e=>{stopLinking();showFamily(e,n)};b.title='右键导入在原 Agent 的父子关系';
   top.append(el('b',i?.type||'muted',i?.type==='codex'?'Codex':i?.type==='dsh'?'DSH':i?'Antigravity':'本地记录'),i?button('打开 ↗',()=>send('open',{key:k}),'launch'):el('span','muted','索引缺失'));
-  if(n.pendingJob)top.append(el('span','badge','分支中'));else if(n.generationError)top.append(el('span','badge','分支失败'));
+  if(branchInFlight(n))top.append(el('span','badge','等待答复'));else if(n.pendingJob)top.append(el('span','badge',n.pendingJob.mode==='observe'?'跟踪中':'分支中'));else if(n.branchError||n.generationError)top.append(el('span','badge',n.branchError?'待核对':'分支失败'));
   if(kids(k).length)top.append(button((n.folded?'＋':'−')+kids(k).length,()=>{snapshot();n.folded=!n.folded;active=k;draw();save()},'fold'));
   const title=button(name(k),()=>{},'open');title.title=name(k)+'\n'+label(i);title.title=name(k)+' · 查看详情';
-  b.append(top,title,el('div','note',(n.done?'✓ 已收束 · ':'')+(n.note||(n.nativeParents?.includes(n.parent)?'原生分支':!n.parent?'主线':'分支')+'  ·  '+k.split(':')[1].slice(0,8))));
+  b.append(top,title,el('div','note',(n.done?'✓ 已收束 · ':'')+(n.note||(n.nativeParents?.includes(n.parent)?'原生分支':!n.parent?'主线':'分支')+'  ·  '+k.split(':')[1].replace(/^session-/,'').slice(0,8))));
   addPort(n,b);$('nodes').append(b)
  }
  edges();transform();syncLinks()
@@ -174,8 +177,14 @@ function inspect(){
  const n=node(active),bar=$('inspector');bar.replaceChildren();
  document.querySelectorAll('.node').forEach(b=>b.classList.toggle('selected',b.dataset.key===active));
  if(n?.sources)return inspectMerge(n,bar);
+ const observer=n?.pendingJob||n?.branchJob&&board().nodes.find(x=>x.pendingJob?.id===n.branchJob)?.pendingJob;
+ if(observer?.mode==='observe'){
+  bar.append(el('span','','请在 Antigravity 点 Fork Conversation'),button('查看进度',()=>waiting(board().nodes.find(x=>x.pendingJob===observer))),stopObserver(observer));
+  return
+ }
+ if(branchInFlight(n)){bar.append(el('span','','等待分支答复'),button('打开会话 ↗',()=>send('open',{key:n.key})));return}
  if(n?.pendingJob){bar.append(el('span','','分支创建中'),button('查看进度',()=>waiting(n)));return}
- if(!n){bar.textContent='单击查看详情 · 右键导入父子关系 · 点节点右侧 ＋ 创建分支或归并';return}
+ if(!n){bar.textContent='单击查看详情 · 右键导入父子关系 · 拖动节点右侧 ＋ 连线或新建';return}
  const note=button('节点详情',()=>openDetail(n));
  bar.append(el('div','picked',(n.parent?'上级 · '+name(n.parent)+'　/　':'主线　/　')+name(active)),note,
  button(n.done?'再展开':'标记收束',()=>{snapshot();n.done=!n.done;save(name(active)+(n.done?' → 已收束':' → 重新展开'));draw()}),
@@ -201,7 +210,7 @@ function draw(){
 const targetAt=(x,y)=>document.elementFromPoint(x,y)?.closest('.node');
 function highlight(b){document.querySelectorAll('.target').forEach(e=>e.classList.remove('target'));b?.classList.add('target')}
 document.addEventListener('pointerdown',e=>{
- if(!loaded||e.button!==0||e.target.closest('.familyMenu,.plusMenu,#connectBar,.port')||e.target.closest('input,select,dialog,#zoom,.fold,.launch'))return;
+ if(wire||!loaded||e.button!==0||e.target.closest('.familyMenu,.plusMenu,#connectBar,.port')||e.target.closest('input,select,dialog,#zoom,.fold,.launch'))return;
  const row=e.target.closest('.row'),card=e.target.closest('.node');
  if(!row&&!card&&!e.target.closest('#canvas'))return;
  const k=row?.dataset.source||card?.dataset.key,n=node(k);
@@ -251,7 +260,7 @@ $('canvas').ondrop=e=>{
  receive(e.dataTransfer.getData('text/uri-list')||e.dataTransfer.getData('text/plain'),x,y,e.target.closest('.node')?.dataset.key)
 };
 document.onpaste=e=>{if(e.target.closest('input,textarea,select'))return;receive(e.clipboardData.getData('text/plain'),($('canvas').clientWidth/2-ox)/z,($('canvas').clientHeight/2-oy)/z)};
-$('canvas').onwheel=e=>{e.preventDefault();const r=$('canvas').getBoundingClientRect();zoom(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)};
+$('canvas').onwheel=e=>{e.preventDefault();if(wire)return;const r=$('canvas').getBoundingClientRect();zoom(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top)};
 $('more').onclick=()=>zoom(1.2);$('less').onclick=()=>zoom(1/1.2);$('scale').onclick=()=>zoom(1/z);$('fit').onclick=fit;$('arrange').onclick=layout;
 $('refresh').onclick=()=>send(loaded?'reload':'ready');
 $('search').oninput=()=>{searchFold.clear();$('list').scrollTop=0;list()};
@@ -282,6 +291,7 @@ window.addEventListener('message',e=>{
   document.querySelectorAll('[data-filter]').forEach(a=>a.classList.toggle('on',a.dataset.filter===filter))
  }
  if(m.saved)state=m.saved;
+ for(const b of state.boards)for(const n of b.nodes)if(n.branchJob&&!item(n.key))catalog.set(n.key,branchItem(n.key,n.title));
  const initial=!loaded;loaded=true;draw();if(initial)fit();else tip('本机会话已刷新');
  resumeJobs();send('rendered',{count:catalog.size,links:m.items.filter(i=>i.mode==='sidebar').length})
 });

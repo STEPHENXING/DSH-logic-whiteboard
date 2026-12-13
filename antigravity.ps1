@@ -13,7 +13,7 @@ foreach($app in (Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue))
   try{
    $value=$link.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
    $href=$value.Current.Value
-   if($href -notmatch "^https://127\.0\.0\.1:\d+/c/($format)/?$"){continue}
+   if($href -notmatch "^https?://127\.0\.0\.1:\d{1,5}/c/($format)/?(?:\?project=(?:$format|outside-of-project))?$"){continue}
    $key=$Matches[1]
    $action=$link.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
    if(!$ConversationId){Write-Output $key;continue}

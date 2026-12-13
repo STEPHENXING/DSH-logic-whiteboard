@@ -65,7 +65,9 @@ function details(type,id){
  if(type==='agy'){
   const row=readRow(path.join(os.homedir(),'.gemini','antigravity','conversation_summaries.db'),'conversation_summaries','conversation_id',id,['workspace_uris']);
   const dirs=[];
-  for(const raw of JSON.parse(row?.workspace_uris||'[]')){
+  let paths;try{paths=JSON.parse(row?.workspace_uris||'[]')}catch{}
+  if(!Array.isArray(paths)||!paths.every(x=>typeof x==='string'))return {dirs};
+  for(const raw of paths){
    try{
     const u=new URL(raw);
     if(/^file:\/\/\//i.test(raw)&&u.protocol==='file:'&&!u.host)dirs.push(fileURLToPath(u))
@@ -108,23 +110,21 @@ function relatives(type,id){
    }
   }finally{db.close()}
  }else{
-  const db=new DatabaseSync(path.join(os.homedir(),'.gemini','antigravity','conversation_summaries.db'),{readOnly:true});
-  try{
-   if(db.prepare('pragma table_info(conversation_summaries)').all().some(c=>c.name==='parent_conversation_id'))
-    for(const r of db.prepare('SELECT conversation_id,parent_conversation_id FROM conversation_summaries WHERE conversation_id=? OR parent_conversation_id=?').all(id,id))
-     add(r.parent_conversation_id,r.conversation_id,'native');
-   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_parents'").get())
-    for(const r of db.prepare('SELECT conversation_id,parent_id FROM conversation_parents WHERE conversation_id=? OR parent_id=?').all(id,id))
-     add(r.parent_id,r.conversation_id,'native')
-  }finally{db.close()}
+  for(const x of agGraph(id).links)add(x.parent,x.child,x.fork?'fork':'native')
  }
  const links=[...pairs.values()],wanted=new Set(links.flatMap(r=>[r.child,r.parent]));
  wanted.add(type+':'+id);
  const items=require('./catalog').catalog().items.filter(i=>wanted.has(i.key));
  return {links,items,missingHead}
 }
+function agGraph(id){
+ const db=new DatabaseSync(path.join(os.homedir(),'.gemini','antigravity','conversation_summaries.db'),{readOnly:true});
+ try{db.exec('BEGIN');return require('./ag-native.cjs').graph(db,id)}
+ finally{db.close()}
+}
 const [action,key,id]=process.argv.slice(2);
 let result={};
+if(action==='agGraph')result=agGraph(key);
 if(action==='relatives')result=relatives(key,id);
 if(action==='list')result=require('./catalog').catalog();
 if(action==='detail'){try{result=details(key,id)}catch{result={dirs:[]}}}

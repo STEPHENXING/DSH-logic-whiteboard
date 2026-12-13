@@ -26,6 +26,8 @@ function valid(data){
    if(!/^(codex|agy|dsh|merge):[a-zA-Z0-9_.:-]{1,180}$/.test(n?.key)||parents.has(n.key)||typeof n.parent!=='string'||![n.x,n.y].every(x=>Number.isFinite(x)&&Math.abs(x)<1e7))return false;
    if(n.key.startsWith('merge:')&&(!Array.isArray(n.sources)||n.sources.length<1||!n.sources.every(s=>typeof s?.key==='string'&&typeof s.title==='string')))return false;
    if(n.nativeParents!==undefined&&(!Array.isArray(n.nativeParents)||n.nativeParents.length>2000||!n.nativeParents.every(k=>typeof k==='string'&&k!==n.key&&k.startsWith(n.key.split(':')[0]+':')&&/^(codex|dsh|agy):[\w.:-]{1,180}$/.test(k))))return false;
+   if(n.branchJob!==undefined&&(!uuid.test(n.branchJob)||typeof n.branchJob!=='string'||!(/^(codex|dsh):/.test(n.key)||n.key.startsWith('agy:')&&uuid.test(n.key.slice(4)))))return false;
+   if(n.branchError!==undefined&&(!n.branchJob||typeof n.branchError!=='string'||n.branchError.length>240))return false;
    if(n.note!==undefined&&(typeof n.note!=='string'||n.note.length>4000))return false;
    if(n.jenkins!==undefined&&(!Array.isArray(n.jenkins)||n.jenkins.length>30||!n.jenkins.every(j=>
     typeof j?.name==='string'&&/^[\p{L}\p{N}_.() /-]{1,120}$/u.test(j.name)&&j.name.trim()&&!j.name.includes('//')&&
@@ -69,7 +71,33 @@ export function storage(dir=base){
    return {event:'saved',rev:next}
   }finally{if(fd!==undefined){fs.closeSync(fd);fs.unlinkSync(lock)}}
  }
- return {load,save}
+ const receipts=path.join(dir,'branch-receipts');
+ const ttl=7*86400000;
+ function remember(j,key){
+  if(!validJob(j)||j.kind!=='branch'||!key.startsWith(j.target+':'))throw Error('无效的分支回执');
+  fs.mkdirSync(receipts,{recursive:true});
+  const dest=path.join(receipts,j.id+'.json'),tmp=dest+'.'+randomUUID();
+  fs.writeFileSync(tmp,JSON.stringify({id:j.id,hash:j.hash,key,at:Date.now()}),{flag:'wx',mode:0o600});
+  fs.renameSync(tmp,dest);
+  try{
+   for(const name of fs.readdirSync(receipts)){
+    if(!name.endsWith('.json')||!uuid.test(name.slice(0,-5)))continue;
+    const f=path.join(receipts,name);
+    if(Date.now()-fs.statSync(f).mtimeMs>ttl)fs.unlinkSync(f)
+   }
+  }catch{}
+ }
+ function recall(j){
+  if(!validJob(j)||j.kind!=='branch')return;
+  const file=path.join(receipts,j.id+'.json');
+  if(!fs.existsSync(file))return;
+  const r=read(file);
+  if(r.id!==j.id||r.hash!==j.hash||!Number.isFinite(r.at)||!r.key?.startsWith(j.target+':')||
+     !/^(codex|dsh|agy):[\w.:-]{1,180}$/.test(r.key)||(j.target!=='dsh'&&!uuid.test(r.key.slice(j.target.length+1))))
+   throw Error('无法匹配分支回执');
+  if(Date.now()-r.at<=ttl)return r.key
+ }
+ return {load,save,remember,recall}
 }
 // An ordinary DSH fork may omit parentSession. The last inherited cut
 // identifies the exact source prefix, including any older fork markers.
@@ -160,16 +188,23 @@ export function createHandler(store=storage(),query=worker,options={}){
    for(const i of r.items)if(i.type===type&&uuid.test(i.id)&&i.key===type+':'+i.id)items.set(i.key,i);
    return r
   }
+  if(m.action==='agBaseline')return driver.baseline(m.key);
   if(m.action==='destinations'&&Array.isArray(m.keys))return driver.destinations(m.keys);
   if(m.action==='save')return store.save(m.data,m.rev);
-  if(['synthesizeStart','synthesizeStatus'].includes(m.action))return jobs.action(m);
+  if(['synthesizeStart','synthesizeStatus','synthesizeStop'].includes(m.action))return jobs.action(m);
   if(m.action==='detail'&&/^dsh:[a-zA-Z0-9_.:-]{1,180}$/.test(m.key)){
    try{const records=await options.sessions?.();
     const cwd=records?.find(r=>r.header?.id===m.key.slice(4))?.header?.cwd;
     return describe({dirs:cwd?[cwd]:[]})
    }catch{return describe({})}
   }
-  const i=items.get(m.key);
+  let i=items.get(m.key);
+  if(!i&&m.action==='open'&&m.key?.startsWith('codex:')&&uuid.test(m.key.slice(6))&&
+    store.load().data?.boards.some(b=>b.nodes.some(n=>n.key===m.key&&n.branchJob)))i={type:'codex',id:m.key.slice(6)};
+  if(!i&&m.action==='open'&&m.key?.startsWith('agy:')&&uuid.test(m.key.slice(4))){
+   const n=store.load().data?.boards.flatMap(b=>b.nodes).find(n=>n.key===m.key&&n.branchJob);
+   if(n)i={type:'agy',id:m.key.slice(4),title:n.title}
+  }
   if(!i)return tip('未找到该会话，请刷新索引。');
   if(m.action==='excerpt'&&i.type==='codex')return query('excerpt',i.id);
   if(m.action==='detail')return describe(await query('detail',i.type,i.id));
@@ -183,7 +218,7 @@ export function createHandler(store=storage(),query=worker,options={}){
   if(i.type==='agy'){
    const res=await run(ps,['-NoProfile','-NonInteractive','-File',path.join(import.meta.dirname,'antigravity.ps1'),'-ConversationId',i.id],opts).catch(()=>null);
    if(res?.stdout.includes('matched'))return tip('已请求 Antigravity 打开会话');
-   return {event:'find',title:i.title}
+   return {event:'find',title:i.title,id:i.id}
   }
   return tip('未知来源')
  }
