@@ -11,8 +11,8 @@ $exe = Join-Path $DshDir 'DeepSeek Harness.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "DeepSeek Harness not found: $DshDir" }
 $dshVer = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
 $name = "DSH-Logic-Whiteboard-$($pkg.version)-Portable-DSH-$dshVer"
-$stage = Join-Path $env:TEMP $name
-if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+$stage = Join-Path $env:TEMP ('dsh-p-' + [guid]::NewGuid().ToString('N').Substring(0,6))
+if (Test-Path -LiteralPath $stage) { cmd /c "rmdir /s /q `"\\?\$stage`"" }
 New-Item -ItemType Directory -Path $stage | Out-Null
 
 # 1. Portable DSH (program files only - no user profile, credentials or sessions).
@@ -52,6 +52,6 @@ if (Test-Path -LiteralPath $7z) {
 }
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
 Set-Content -LiteralPath "$zip.sha256" -Encoding ascii -Value "$hash  $([IO.Path]::GetFileName($zip))"
-Remove-Item -LiteralPath $stage -Recurse -Force
+cmd /c "rmdir /s /q `"\\?\$stage`""
 Get-Item -LiteralPath $zip | Select-Object FullName, @{n='MB';e={[math]::Round($_.Length/1MB)}}
 $hash
