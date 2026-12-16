@@ -1,7 +1,7 @@
 const fields=['共识','分歧','证据','缺口','待拍板'];
 function mergeSpot(sources,skip){
  const list=sources.map(s=>node(s.key)).filter(Boolean);
- return clearSpot(Math.max(0,...list.map(n=>n.x))+300,list.reduce((a,b)=>a+b.y,0)/Math.max(1,list.length),skip)
+ return clearSpot(Math.max(0,...list.map(cardBounds).map(r=>r.x+r.w-222))+300+(skip?cardBounds(skip).l:0),list.reduce((a,b)=>a+b.y,0)/Math.max(1,list.length),skip)
 }
 const stamp=k=>item(k)?.changed||item(k)?.date||0;
 const stale=s=>!item(s.key)?'索引缺失':stamp(s.key)>s.at?'来源已更新':'';
@@ -18,11 +18,11 @@ function renderMerge(n,b,top){
  b.classList.add('mergeCard');
  top.append(el('b','','归并 · '+n.sources.length+' 路'),el('span','badge',stage(n)));
  const count=n.sources.filter(s=>s.text.trim()).length;
- b.append(top,button(n.title,()=>{},'open'),el('div','note',n.candidate?.advice||n.advice||n.results.find(Boolean)||('已有 '+count+' 份材料 · 点击继续')));
+ b.append(top,button(n.title,()=>{},'open'),el('div','note',n.candidate?.advice||n.advice||n.results.find(Boolean)||('已有 '+count+' 份材料 · Ctrl + 单击编辑')));
  addPort(n,b);$('nodes').append(b)
 }
 function inspectMerge(n,bar){
- bar.append(button('编辑归并',()=>openDetail(n)));
+ bar.append(button('编辑归并',()=>openDetail(n)),noteAction(n));
  n.sources.forEach((s,j)=>{
   const b=button((j+1)+' · '+s.title,()=>send('open',{key:s.key}),'jump');
   b.title=s.title;b.disabled=!item(s.key);bar.append(b)
@@ -70,7 +70,7 @@ function editMerge(n,focusIndex){
   finally{inFlight--;fetchBtn.disabled=false}
  }
  help.append(summary,button('补齐空白 Codex 答复',async()=>{
-  for(let i=0;i<rows.length&&p.live();i++)await readOne(i)
+  for(let i=0;i<rows.length&&p.live();i++)if(item(sources[i].key)?.type==='codex')await readOne(i)
  }));
  const staleRows=()=>sources.filter(s=>stale(s)==='来源已更新'&&s.text.trim());
  for(const [i,s] of sources.entries()){
@@ -79,9 +79,9 @@ function editMerge(n,focusIndex){
   title.disabled=!item(s.key);title.title=s.title+' · 打开原会话';
   const area=control('textarea','可写下要点，或粘贴这一路的答复',s.text,16000);
   area.rows=3;area.oninput=()=>{s.text=area.value;info()};
-  line.append(title,button('我想抽取',()=>askSource(i),'extractButton'));
+  line.append(title);if(!s.key.startsWith('claude:')&&!s.key.startsWith('orca:'))line.append(button('我想抽取',()=>askSource(i),'extractButton'));
   let fetchBtn;
-  if(item(s.key)?.type==='codex'){
+  if(['codex','orca'].includes(item(s.key)?.type)){
    fetchBtn=button('取最近答复',()=>{
     if(area.value.trim()){tag.textContent='已保留现有内容。清空后再取。';return}
     readOne(i)

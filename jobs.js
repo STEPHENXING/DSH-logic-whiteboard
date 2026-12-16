@@ -10,7 +10,7 @@ function branchItem(key,title){
 async function branchProgress(job,status,locate){
  const n=locate(),running=status.state==='running';
  if(!n||signal.aborted||conflict)return;
- if(drag||wire||plusMenu||($('modal').open&&!(editing?.kind==='running'&&editing.n===n)))return 'defer';
+ if(noteEdit||noteResize||drag||wire||plusMenu||($('modal').open&&!(editing?.kind==='running'&&editing.n===n)))return 'defer';
  const b=state.boards.find(x=>x.nodes.includes(n)),session=status.session||status.answer?.session;
  const previous=b.nodes.find(x=>x.branchJob===job.id);
  if(running&&(!session||previous))return;
@@ -105,7 +105,7 @@ function watch(card){
   catch{status={state:'offline'}}
   if(status.state==='running'||(status.state==='missing'&&++misses<=3))return setTimeout(tick,1700);
   if(status.state==='offline'&&++misses<=6)return setTimeout(tick,3000);
-  if(drag||wire||editing&&(editing.n!==locate()||editing.kind!=='running'))return setTimeout(tick,1800);
+  if(noteEdit||noteResize||drag||wire||editing&&(editing.n!==locate()||editing.kind!=='running'))return setTimeout(tick,1800);
   try{
    await enqueue(async()=>{
     const n=locate();
@@ -156,7 +156,7 @@ function watch(card){
     Object.assign(n,next);if(created)state.boards[data.boards.indexOf(b)].nodes.push(created);
     emit(r);draw();if(created&&board().nodes.includes(created))fit();
     if(editing?.n===n&&editing.kind==='running'){editing.close();editMerge(n,extract?job.index:undefined)}
-    else tip(extract&&!n.generationError?'抽取完成，已回填本路材料。':n.candidate?'收束已生成，点击蓝色卡片审阅。':n.generationError)
+    else tip(extract&&!n.generationError?'抽取完成，已回填本路材料。':n.candidate?'收束已生成，按住 Ctrl 单击蓝色卡片审阅。':n.generationError)
     }finally{body.inert=false}
    })
   }catch(e){

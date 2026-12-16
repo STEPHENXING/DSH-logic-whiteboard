@@ -5,7 +5,12 @@ const ps=path.join(system,'WindowsPowerShell/v1.0/powershell.exe');
 const bin=(...paths)=>paths.find(p=>p&&/^[a-z]:\\/i.test(p)&&fs.statSync(p,{throwIfNoEntry:false})?.isFile());
 const search=name=>(process.env.PATH||'').split(';').filter(x=>/^[a-z]:\\/i.test(x)).map(x=>path.join(x,name));
 const local=process.env.LOCALAPPDATA||'';
-const nodeCandidates=[path.join(local,'Programs/DeepSeek Harness/resources/runtime/primary-runtime/dependencies/node/bin/node.exe'),process.execPath,...search('node.exe')];
+// Portable or non-default DSH installs: the host may run inside "DeepSeek Harness.exe" (not node.exe),
+// so also try the runtime bundled beside that executable and the per-user runtime DSH extracts.
+const runtimeNode='resources/runtime/primary-runtime/dependencies/node/bin/node.exe';
+const nodeCandidates=[process.env.BOARD_NODE,path.join(local,'Programs/DeepSeek Harness',runtimeNode),process.execPath,
+ path.join(path.dirname(process.execPath),runtimeNode),path.join(os.homedir(),'.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe'),
+ ...search('node.exe')].filter(Boolean);
 function nodePath(){
  for(const p of new Set(nodeCandidates)){
   if(!/\\node\.exe$/i.test(p)||!bin(p))continue;

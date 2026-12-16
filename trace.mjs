@@ -9,7 +9,7 @@ import {inspectGit,localPath} from './git.mjs';
 const run=promisify(execFile);
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const full=/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-const validKey=/^(codex|agy|dsh):[a-zA-Z0-9_.:-]{1,180}$/;
+const validKey=/^(codex|agy|dsh|orca):[a-zA-Z0-9_.:-]{1,180}$/;
 export const roles=['提交','编辑','审核','集成'];
 const fail=text=>{throw Object.assign(new Error(text),{notice:text})};
 function git(dir,...args){

@@ -82,8 +82,9 @@ function inspectLog(row,id,includeAnswer){
    {...info,reason:fork?'未找到可验证的分支独立答复，请手动摘录':'日志尾部没有最终答复，请手动摘录'}
  }finally{fs.closeSync(fd)}
 }
-function details(type,id){
+function details(type,id,extra){
  if(!isId(id))return {};
+ if(type==='orca')return require('./orca.cjs').detail(id,extra);
  if(type==='agy'){
   const row=readRow(path.join(os.homedir(),'.gemini','antigravity','conversation_summaries.db'),'conversation_summaries','conversation_id',id,['workspace_uris']);
   const dirs=[];
@@ -104,6 +105,8 @@ function details(type,id){
 }
 // Only inspect explicit parent identifiers. Never infer family from titles or common projects.
 function relatives(type,id){
+ if(type==='claude'&&isId(id))return require('./claude.cjs').desktop().relatives(id);
+ if(type==='orca'&&isId(id))return {links:[],items:[]};
  if(!['codex','agy'].includes(type)||!isId(id))throw Error('Invalid session');
  const pairs=new Map();
  function add(p,c,kind){
@@ -136,7 +139,7 @@ function relatives(type,id){
  }
  const links=[...pairs.values()],wanted=new Set(links.flatMap(r=>[r.child,r.parent]));
  wanted.add(type+':'+id);
- const items=require('./catalog').catalog().items.filter(i=>wanted.has(i.key));
+ const items=require('./catalog').catalog({skipOrca:true}).items.filter(i=>wanted.has(i.key));
  return {links,items,missingHead}
 }
 function agGraph(id){
@@ -144,12 +147,123 @@ function agGraph(id){
  try{db.exec('BEGIN');return require('./ag-native.cjs').graph(db,id)}
  finally{db.close()}
 }
-const [action,key,id]=process.argv.slice(2);
+function codexTurnState(row,id){
+ if(!row?.rollout_path)return {active:false,startedAt:0,mtimeMs:0};
+ const root=fs.realpathSync.native(path.join(home,'sessions')),file=fs.realpathSync.native(row.rollout_path);
+ const rel=path.relative(root,file);
+ if(rel.startsWith('..')||path.isAbsolute(rel)||!path.basename(file).endsWith('-'+id+'.jsonl'))return {active:false,startedAt:0,mtimeMs:0};
+ const st=fs.statSync(file);
+ if(Date.now()-st.mtimeMs>15*60*1000)return {active:false,startedAt:0,mtimeMs:st.mtimeMs};
+ const fd=fs.openSync(file,'r');
+ try{
+  const offset=Math.max(0,st.size-262144),buf=Buffer.alloc(st.size-offset);
+  fs.readSync(fd,buf,0,buf.length,offset);
+  let active=false,startedAt=0;
+  for(const line of buf.toString('utf8').split('\n').slice(offset?1:0)){
+   let e;try{e=JSON.parse(line)}catch{continue}
+   const p=e?.payload;if(!p)continue;
+   if((e.type==='event_msg'&&(p.type==='task_started'||p.type==='user_message'))||(e.type==='response_item'&&p.type==='message'&&p.role==='user')){
+    active=true;startedAt=Date.parse(e.timestamp)||startedAt
+   }else if(e.type==='event_msg'&&(p.type==='task_complete'||p.type==='turn_aborted'))active=false
+  }
+  return {active,startedAt,mtimeMs:st.mtimeMs}
+ }finally{fs.closeSync(fd)}
+}
+function liveStatus(raw,extraRaw){
+ const statuses={};
+ let list;try{list=JSON.parse(raw)}catch{return {statuses}}
+ if(!Array.isArray(list))return {statuses};
+ const agyIds=[],codexIds=[],orcaIds=[];
+ const seen=new Set();
+ for(const k of list){
+  if(typeof k!=='string'||seen.has(k)||!/^(agy|codex|orca):[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(k))continue;
+  seen.add(k);
+  if(seen.size>200)break;
+  const [type,id]=k.split(':');
+  if(type==='agy')agyIds.push(id);
+  else if(type==='codex')codexIds.push(id);
+  else if(type==='orca')orcaIds.push(id)
+ }
+ if(agyIds.length){
+  try{
+   const db=new DatabaseSync(path.join(os.homedir(),'.gemini','antigravity','conversation_summaries.db'),{readOnly:true});
+   try{
+    const cols=new Set(db.prepare('pragma table_info(conversation_summaries)').all().map(c=>c.name));
+    const wanted=['conversation_id','status','not_fully_idle','killed','last_user_input_time','last_modified_time','step_count','last_user_input_step_index','workspace_uris'].filter(c=>cols.has(c));
+    if(wanted.includes('conversation_id')){
+     const sql='select '+wanted.join(',')+' from conversation_summaries where conversation_id in ('+agyIds.map(()=>'?').join(',')+')';
+     for(const r of db.prepare(sql).all(...agyIds)){
+      let folder='';
+      try{
+       const uris=JSON.parse(r.workspace_uris||'[]');
+       if(Array.isArray(uris))for(const u of uris){
+        if(typeof u==='string'&&/^file:\/\/\//i.test(u)){
+         const parsed=new URL(u);
+         if(parsed.protocol==='file:'&&!parsed.host){folder=path.basename(fileURLToPath(parsed));break}
+        }
+       }
+      }catch{}
+      const state=r.status==='CASCADE_RUN_STATUS_RUNNING'?'running':r.not_fully_idle?'busy':r.killed?'killed':'idle';
+      const steps=Number.isFinite(r.step_count)?r.step_count:undefined;
+      const turnSteps=steps!==undefined&&Number.isFinite(r.last_user_input_step_index)&&steps>=r.last_user_input_step_index?steps-r.last_user_input_step_index:undefined;
+      statuses['agy:'+r.conversation_id]={
+       state,startedAt:Date.parse(r.last_user_input_time)||0,updatedAt:Date.parse(r.last_modified_time)||0,
+       ...(steps!==undefined?{steps}:{}),...(turnSteps!==undefined?{turnSteps}:{}),...(folder?{folder}:{})
+      }
+     }
+    }
+   }finally{db.close()}
+  }catch{}
+ }
+ if(codexIds.length){
+  try{
+   const db=new DatabaseSync(stateFile(),{readOnly:true});
+   try{
+    const cols=new Set(db.prepare('pragma table_info(threads)').all().map(c=>c.name));
+    const wanted=['id','model','reasoning_effort','tokens_used','git_branch','cwd','created_at','updated_at','updated_at_ms','rollout_path'].filter(c=>cols.has(c));
+    if(wanted.includes('id')){
+     const sql='select '+wanted.join(',')+' from threads where archived=0 and id in ('+codexIds.map(()=>'?').join(',')+')';
+     for(const r of db.prepare(sql).all(...codexIds)){
+      let turn={active:false,startedAt:0,mtimeMs:0};
+      try{turn=codexTurnState(r,r.id)}catch{}
+      const updated=Math.max(r.updated_at_ms||(r.updated_at?r.updated_at*1000:0),turn.mtimeMs||0);
+      const folder=r.cwd?path.basename(r.cwd):'';
+      statuses['codex:'+r.id]={
+       state:turn.active?'running':'idle',startedAt:turn.active?turn.startedAt:0,updatedAt:updated,
+       ...(folder?{folder}:{}),...(r.model?{model:r.model}:{}),...(r.reasoning_effort?{effort:r.reasoning_effort}:{}),
+       ...(Number.isFinite(r.tokens_used)?{tokens:r.tokens_used}:{}),...(r.git_branch?{branch:r.git_branch}:{}),
+       ...(r.created_at?{createdAt:r.created_at*1000}:{})
+      }
+     }
+    }
+   }finally{db.close()}
+  }catch{}
+ }
+ if(orcaIds.length){
+  try{
+   let extraDirs=[];
+   try{
+    const parsed=extraRaw?JSON.parse(extraRaw):[];
+    if(Array.isArray(parsed))extraDirs=parsed.filter(d=>typeof d==='string').slice(0,8)
+   }catch{}
+   Object.assign(statuses,require('./orca.cjs').liveStatus(orcaIds,extraDirs))
+  }catch{}
+ }
+ return {statuses}
+}
+const [action,key,id,extra]=process.argv.slice(2);
 let result={};
+if(action==='codexRoute'){
+ try{result=require('./codex-route.cjs').candidate(home,stateFile())}
+ catch{result={error:'unavailable'}}
+}
 if(action==='agGraph')result=agGraph(key);
 if(action==='relatives')result=relatives(key,id);
-if(action==='list')result=require('./catalog').catalog();
-if(action==='detail'){try{result=details(key,id)}catch{result={dirs:[]}}}
+if(action==='list')result=require('./catalog').catalog({skipOrca:key==='noorca'});
+if(action==='liveStatus')result=liveStatus(key,id);
+if(action==='detail'){try{result=details(key,id,extra)}catch{result={dirs:[]}}}
+if(action==='orcaExcerpt'&&isId(key))result=require('./orca.cjs').excerpt(key,id);
+if(action==='orcaOpen'&&isId(key)){let meta=null;try{meta=extra?JSON.parse(extra):null}catch{}result=require('./orca.cjs').openSession(key,id,meta)}
 if(action==='gitHints'&&isId(key)){
  try{result=inspectLog(codex(key),key,'git')}catch{result={}}
 }

@@ -45,13 +45,14 @@ async function commit(p,card,entry){
     if(!board().nodes.includes(p.n))throw Error('节点已变化，请重新打开');
     b.nodes[board().nodes.indexOf(p.n)]=card
    }else b.nodes.push(card);
+   const shifted=card.note!==p.n?.note&&reserveNoteRows(b.nodes);
    b.log.push({at:Date.now(),text:entry});
    const r=await request({action:'save',data,rev});
    if(r.event!=='saved'){if(r.text?.includes('另一窗口'))conflict=true;throw Error(r.text||'保存失败')}
    rev=r.rev;
    if(!p.live())return;
    snapshot();state=data;p.n=card;active=card.key;p.dirty=false;
-   emit(r);draw()
+   emit(r);draw();if(shifted)fit()
   });
   return p.live()
  }catch(e){feedback(p.message,e.message,true);return false}
@@ -60,7 +61,7 @@ async function commit(p,card,entry){
 function notebook(p,n){
  const s=section('我的注释','只保存在本议题。新建收束时，可作为这一路的材料。');
  const note=control('textarea','写下这次会话的要点、发现或下一步…',n?.note||'');note.rows=4;
- s.append(note);p.c.append(s);
+ s.append(note,el('div','muted','保存后注释显示在节点外。点击框顶文字可编辑、改颜色和字号，拖动边框可调整大小。'));p.c.append(s);
  const jobs=structuredClone(n?.jenkins||[]);
  const j=section('Jenkins 构建','服务未配置 · 以下只记录手动关联的构建，未经 Jenkins 核实。');
  const list=el('div','joblist');
@@ -119,16 +120,39 @@ async function gitInfo(p,n,s){
   }
  }catch{if(p.live())s.textContent='工作区查询失败，仍可记录注释。'}
 }
+function liveInfo(n,s){
+ s.replaceChildren(el('h3','','会话运行信息'));
+ const st=liveStatus.get(n.key),it=item(n.key);
+ if(!st){
+  if(it?.date)fact(s,'最后活跃',new Date(it.date).toLocaleString('zh-CN'));
+  else s.append(el('div','muted','暂无实时运行信息'));
+  return
+ }
+ const running=isLiveActive(st.state);
+ fact(s,'当前状态',liveDetailLabel(st.state));
+ if(st.agent)fact(s,'底层 Agent',agentLabel(st.agent)+(st.orcaKind==='terminal'?' · 终端':st.orcaKind==='chat'?' · 对话':''));
+ if(running&&st.startedAt>0)fact(s,'已运行时长',formatDur(Date.now()-st.startedAt));
+ if(st.startedAt>0)fact(s,'本轮开始',new Date(st.startedAt).toLocaleString('zh-CN'));
+ if(st.updatedAt>0)fact(s,'最后活跃',new Date(st.updatedAt).toLocaleString('zh-CN'));
+ if(st.folder)fact(s,'工作目录',st.folder);
+ if(st.steps!=null)fact(s,'对话步数',st.steps+' 步'+(st.turnSteps!=null?'（本轮 +'+st.turnSteps+' 步）':''));
+ if(st.model)fact(s,'模型配置',st.model+(st.effort?' · 推理 '+st.effort:''));
+ if(st.tokens!=null)fact(s,'已用 Token',formatTokens(st.tokens)+'（'+st.tokens.toLocaleString()+'）');
+ if(st.branch)fact(s,'Git 分支',st.branch)
+}
 function openDetail(n){
  if(!n||$('modal').open)return;
  active=n.key;inspect();
  if(n.pendingJob)return waiting(n);
  if(n.sources)return editMerge(n);
  const p=editor('节点详情',n,'details');
+ const live=section('会话运行信息','');
+ liveInfo(n,live);
  const git=section('Git 工作区','正在读取本地目录…');
  git.classList.add('git-entry');
  git.onclick=e=>{if(!e.target.closest('button'))openTrace(n.key)};
- p.c.append(el('h2','wrap',name(n.key)),git);
+ p.c.append(el('h2','wrap',name(n.key)),live,git);
+ pollLiveStatus().then(()=>{if(p.live())liveInfo(n,live)});
  if(n.nativeParents?.length){const rel=section('原 Agent 父会话','橙色虚线表示与白板归属不同的原生关系。');for(const k of n.nativeParents){const b=button(name(k),()=>{exitEditor();if(!p.live())node(k)?center(node(k)):send('open',{key:k})});b.disabled=!node(k)&&!item(k);rel.append(b)}p.c.append(rel)}
  if(n.branchError)p.c.append(el('div','bad','首轮待核对 · '+n.branchError));
  if(n.generationError)p.c.append(el('div','bad',n.generationError));
@@ -145,5 +169,5 @@ function openDetail(n){
    if(await commit(p,{...n,...values(),...(checked.checked?{branchError:''}:{})},'更新节点详情 · '+name(n.key)))p.close()
   }catch(e){feedback(p.message,e.message,true)}
  },'primary'));
- gitInfo(p,n,git)
+ if(n.key.startsWith('claude:'))git.remove();else gitInfo(p,n,git)
 }

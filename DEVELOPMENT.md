@@ -39,7 +39,7 @@ powershell.exe -NoProfile -File .\package.ps1
 
 | 内容 | 文件 |
 | --- | --- |
-| 面板加载和前端构建 | shell.js、build.cjs、board.html、style.css |
+| 面板加载和前端构建 | shell.js、build.cjs、board.html、style.css、notes.js（外框注释，回归用例 test-notes.cjs） |
 | 画布、节点、详情和会话关系 | board.js、nodes.js、details.js、lineage.js |
 | 收束、抽取和分支任务 | merge.js、jobs.js、shared.cjs、synthesis.mjs、bridge.mjs |
 | 本机会话索引和存储 | host.mjs、worker.cjs、catalog.js、ag-native.cjs |
@@ -47,3 +47,6 @@ powershell.exe -NoProfile -File .\package.ps1
 | 安装和白名单 | install.cjs、package.ps1 |
 
 client.js 是生成文件。修改前端源文件后运行构建，并将生成结果和源码一起保留。使用说明见 README.md。白板数据、会话记录、授权信息和原机器的 Git 关联数据库都不会随源码迁移。
+
+### 前台会话登记
+Hotkey.cs 在安装暂存目录编译。Windows 快捷键通过独立窗口消息循环持有，只读取目标应用前台文档的可访问性路由。hotkey.cjs 管理本地助手、Codex 短口令管道、版本锁与同步。placement.cjs 由宿主与面板共享。node test-hotkey.cjs 与 node test-register.cjs 覆盖离线链路。手工按键测试请在 DSH 完全退出后运行 node smoke-current.cjs，使用独立临时白板，按回车结束。测试过程不修改实际白板。运行时主目录的 quick-host.id 只用于定位同用户本机管道，勿随包分发。

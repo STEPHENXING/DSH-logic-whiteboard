@@ -60,8 +60,8 @@ function openTrace(initial){
  split.append(left,right);d.append(top,repoBar,tools,nav,split,status);
  document.body.append(d);d.onclose=()=>d.remove();
  d.oncancel=e=>{e.preventDefault();previous()};d.showModal();
- const sessionsList=[...catalog.values()].filter(s=>!s.key.startsWith('merge:'));
- const label=k=>({codex:'Codex',agy:'agy',dsh:'DSH'}[k.split(':')[0]]||'Agent')+' · '+(item(k)?.title||node(k)?.title||'会话已不在索引')+' #'+k.slice(-6);
+ const sessionsList=[...catalog.values()].filter(s=>!s.key.startsWith('merge:')&&!s.key.startsWith('claude:'));
+ const label=k=>({codex:'Codex',agy:'agy',dsh:'DSH',orca:'Orca'}[k.split(':')[0]]||'Agent')+' · '+(item(k)?.title||node(k)?.title||'会话已不在索引')+' #'+k.slice(-6);
  const choices=()=>sessionsList.slice().sort((a,b)=>Number(!!node(b.key))-Number(!!node(a.key))).map(s=>[s.key,label(s.key)]);
  let origin='',focus=initial||'',repo,records=[],links=[],byOid=new Map(),current='',head='',more=false,mode='all',page=0;
  const hints=new Map();

@@ -7,6 +7,10 @@ const target=path.join(profile,'node_modules',name),board=path.join(root,'.threa
 fs.writeFileSync(manifest,JSON.stringify(data));
 install(root);
 fs.writeFileSync(board,'preserve');
+assert.deepEqual(fs.readFileSync(path.join(target,'Hotkey.exe')),fs.readFileSync(path.join(profile,'tarobird-packages/dsh-thread-board/Hotkey.exe')));
+const before=fs.readFileSync(manifest);
+assert.throws(()=>install(root,'install',undefined,()=>{throw Error('no compiler')}),/no compiler/);
+assert.deepEqual(fs.readFileSync(manifest),before);
 assert.equal(require(target+'/package.json').version,require('./package.json').version);
 assert.equal(JSON.parse(fs.readFileSync(manifest)).dependencies[name],'file:./tarobird-packages/dsh-thread-board');
 data.dependencies[name]='file:D:/old path/board';
@@ -20,6 +24,15 @@ const backup=install(root);
 assert.equal(fs.readFileSync(path.join(backup,'plugin/fixture'),'utf8'),'0.2');
 assert.equal(fs.readFileSync(path.join(backup,'dsh-boards.json'),'utf8'),'preserve');
 for(const file of files)assert.deepEqual(fs.readFileSync(file),fs.readFileSync(path.join(target,file)));
+const rename=fs.renameSync;
+try{
+ const packageDir=path.join(profile,'tarobird-packages/dsh-thread-board');
+ fs.renameSync=(src,dst)=>{if(src===packageDir)throw Object.assign(Error('locked'),{code:'EBUSY'});return rename(src,dst)};
+ const old=fs.readFileSync(path.join(packageDir,'Hotkey.exe'));
+ assert.throws(()=>install(root,'install',()=>{throw Error('rollback busy')}),/rollback busy/);
+ assert.deepEqual(fs.readFileSync(path.join(packageDir,'Hotkey.exe')),old);
+ install(root);assert.deepEqual(fs.readFileSync(path.join(packageDir,'Hotkey.exe')),fs.readFileSync(path.join(target,'Hotkey.exe')))
+}finally{fs.renameSync=rename}
 install(root,'disable');assert.deepEqual(JSON.parse(fs.readFileSync(manifest)).dsh.profile.bundles,['other']);
 install(root);assert.equal(fs.readFileSync(board,'utf8'),'preserve');
 data.dependencies[name]='another';fs.writeFileSync(manifest,JSON.stringify(data));assert.throws(()=>install(root),/其他来源/);

@@ -72,7 +72,7 @@ const {chromium}=require(process.env.BOARD_PLAYWRIGHT||'./dev/node_modules/playw
   await page.addScriptTag({path:'client.js'});
   const click=async s=>page.getByText(s,{exact:true}).first().click();
   await page.locator('[data-source="'+A+'"]').dblclick();
-  await page.locator('.node .open').first().click();
+  await page.locator('.node .open').first().click({modifiers:['Control']});
   await page.locator('.details textarea').fill('保留未保存的草稿');
   await page.locator('.trace-entry').click();
   await page.locator('.tr-row').first().waitFor();

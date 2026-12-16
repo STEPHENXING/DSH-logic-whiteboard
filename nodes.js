@@ -32,7 +32,7 @@ function startMerge(n,drop){
 }
 function appendSource(n,target=node(linking)){
  if(conflict||!target?.sources||target.pendingJob){stopLinking();return tip('当前无法连接该归并节点。')}
- if(n===target)return openDetail(target);
+ if(n===target)return;
  if(n.sources||!item(n.key))return tip('请选择可用的会话节点。');
  if(target.sources.some(s=>s.key===n.key))return tip('这一路已连接。');
  if(target.sources.length>=12)return tip('单次归并最多 12 路。');
@@ -134,7 +134,7 @@ function addPort(n,b){
    row.append(mark,el('b','',label),el('small','',sub));
    menu.append(row)
   };
-  choice('创建会话分支','branch','选择 Agent，发送首条消息',branchDialog);
+  if(!n.key.startsWith('claude:')&&!n.key.startsWith('orca:'))choice('创建会话分支','branch','选择 Agent，发送首条消息',branchDialog);
   choice('创建归并节点','merge','以此为第一路，在画布上继续连线',startMerge);
   body.append(menu);
   menu.reposition=()=>{

@@ -1,6 +1,6 @@
 {
-  "name":"@tarobird/dsh-thread-board","version":"0.5.1","description":"议题白板 · Codex、Antigravity 与 DSH 会话的展开与收束",
+  "name":"@tarobird/dsh-thread-board","version":"0.7.3","description":"议题白板 · Codex、Antigravity、Claude Desktop、Orca 与 DSH 会话的展开与收束",
   "type":"commonjs","main":"./host.mjs",
   "exports":{".":"./host.mjs","./client":"./client.js","./package.json":"./package.json","./cordis.patch.yml":"./cordis.patch.yml"},
-  "dsh":{"bundle":{"patch":"./cordis.patch.yml"},"client":{"platform":"web","inject":["@deepseek-ai/dsh-client-ui-layout","@deepseek-ai/dsh-client-ui-slots","@deepseek-ai/dsh-client-ui-renderer","@deepseek-ai/dsh-client-ui-sidebar","@deepseek-ai/dsh-client-ui-workspace","@deepseek-ai/dsh-client-ui-session"]}}
+  "dsh":{"bundle":{"patch":"./cordis.patch.yml"},"client":{"platform":"web","inject":["@deepseek-ai/dsh-client-ui-context-menu","@deepseek-ai/dsh-client-ui-layout","@deepseek-ai/dsh-client-ui-slots","@deepseek-ai/dsh-client-ui-renderer","@deepseek-ai/dsh-client-ui-sidebar","@deepseek-ai/dsh-client-ui-workspace","@deepseek-ai/dsh-client-ui-session"]}}
 }

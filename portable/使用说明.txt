@@ -1,0 +1,16 @@
+DSH 逻辑白板 · 便携版（含 DeepSeek Harness，免安装）
+
+使用方法
+1. 把整个 ZIP 解压到任意目录（路径可含中文和空格），不要只解压其中一部分。
+2. 双击「启动 DSH 白板.cmd」。
+   - 第一次运行会先启动一次 DSH 初始化本机配置，随后自动关闭、安装「议题白板」插件、再重新打开 DSH。
+   - 以后再双击，会直接打开 DSH（白板版本有变化时自动升级）。
+3. 在 DSH 左栏或「更多」中打开「议题白板」。首次使用请在 DSH 设置中登录或配置模型 / API Key。
+
+说明
+- app\DeepSeek Harness 是官方 DeepSeek Harness 桌面版程序目录的便携拷贝，不写注册表、不需要管理员权限。
+- 本包不含任何账号凭据、模型配置、会话记录或白板数据。DSH 配置保存在 %USERPROFILE%\.dsh，白板数据保存在 %USERPROFILE%\.thread-board。
+- 若这台电脑已经安装并运行着 DSH，请先从 DSH「应用」菜单选择「退出」再运行启动脚本。
+- Ctrl+Alt+B 快速登记需要 Windows 自带的 .NET Framework 4；查提交 / Git 关联需要 Git for Windows（可选）。
+- 停用白板：先退出 DSH，再双击「停用白板插件.cmd」。白板数据会保留。
+- 源码与更新：https://github.com/STEPHENXING/DSH-logic-whiteboard

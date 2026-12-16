@@ -1,7 +1,7 @@
-$ErrorActionPreference='Stop'
+﻿$ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-$files=@(node -e "console.log(require('./install.cjs').files.join('\n'))") + @('Install.cmd','Disable.cmd','install.cjs','README.md')
-if ($LASTEXITCODE -ne 0 -or $files.Count -ne 21) {throw 'Bad file list'}
+$files=@(node -e "console.log(require('./install.cjs').files.join('\n'))") + @('Install.cmd','Disable.cmd','install.cjs','README.md','Commands.cmd','Check.cmd','check-registration.cjs')
+if ($LASTEXITCODE -ne 0 -or $files.Count -ne 35) {throw 'Bad file list'}
 $zip=Join-Path (Split-Path $PSScriptRoot) ("DSH-Thread-Board-"+(Get-Content -Raw -Encoding UTF8 -LiteralPath ./package.json | ConvertFrom-Json).version+"-Windows.zip")
 Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
 $hash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash

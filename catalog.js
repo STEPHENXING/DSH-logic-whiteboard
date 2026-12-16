@@ -28,7 +28,7 @@ function sidebar(base){
  });
  return {groups,assign:data['thread-project-assignments']||{},loose:new Set(data['projectless-thread-ids']||[]),orders,sort:data['flat-project-sidebar-preferences-v1']?.chatSortMode}
 }
-function catalog(){
+function catalog(opts={}){
  const home=os.homedir(), base=process.env.CODEX_HOME||path.join(home,'.codex');
  const sessions=new Map(),warnings=[],projects=[];
  function add(type,id,title,date,mode,folder=''){
@@ -77,6 +77,18 @@ function catalog(){
 
   }
  }catch{warnings.push('未能读取 Antigravity 索引。')}
+ try{
+  const desktop=require('./claude.cjs').desktop();
+  for(const i of desktop.items)sessions.set(i.key,i);
+  if(desktop.incomplete)warnings.push('部分 Claude Desktop 会话元数据有误。')
+ }catch{warnings.push('未能读取 Claude Desktop 索引。')}
+ if(!opts.skipOrca){
+  try{
+   const orca=require('./orca.cjs').list();
+   for(const i of orca.items)if(!sessions.has(i.key))sessions.set(i.key,i);
+   if(orca.warnings?.length)warnings.push(...orca.warnings)
+  }catch{warnings.push('未能读取 Orca 索引。')}
+ }
  return {items:[...sessions.values()].sort((a,b)=>b.date-a.date),warnings,projects}
 }
 if(require.main===module)process.stdout.write(JSON.stringify(catalog()));

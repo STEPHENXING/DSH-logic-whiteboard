@@ -9,8 +9,8 @@ import path from 'node:path';
 async function main(){
  const [oid,role='提交',key=process.env.CODEX_THREAD_ID?'codex:'+process.env.CODEX_THREAD_ID:'']=process.argv.slice(2);
  if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid)||!roles.includes(role)||
-  !/^(?:(?:codex|agy):[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|dsh:[\w.:-]{1,180})$/i.test(key)){
-  throw Error('用法：在目标仓库运行 node record-git.mjs 完整提交ID 提交|编辑|审核|集成 codex:会话ID（或 agy: / dsh:）。Codex 可省略最后一项。')
+  !/^(?:(?:codex|agy|orca):[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|dsh:[\w.:-]{1,180})$/i.test(key)){
+  throw Error('用法：在目标仓库运行 node record-git.mjs 完整提交ID 提交|编辑|审核|集成 codex:会话ID（或 agy: / dsh: / orca:）。Codex 可省略最后一项。')
  }
  const {repo,root}=await repository(process.cwd());
  const actual=execFileSync(runtime.gitPath(),['--no-replace-objects','--no-optional-locks','-C',root,'rev-parse','--verify',oid+'^{commit}'],
