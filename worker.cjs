@@ -20,12 +20,19 @@ function stateFile(){
 function codex(id){
  return readRow(stateFile(),'threads','id',id,['cwd','git_branch','git_sha','rollout_path'])
 }
+function isRolloutName(base,id){
+ if(!base.endsWith('.jsonl'))return false;
+ const stem=base.slice(0,-6),sep='-'+id;
+ if(stem.endsWith(sep))return true;
+ const idx=stem.lastIndexOf(sep+'_');
+ return idx>=0&&isId(stem.slice(idx+sep.length+1))
+}
 function inspectLog(row,id,includeAnswer){
  const fail={reason:'未能验证会话日志，请手动摘录'};
  if(!row?.rollout_path)return fail;
  const root=fs.realpathSync.native(path.join(home,'sessions')),file=fs.realpathSync.native(row.rollout_path);
  const rel=path.relative(root,file);
- if(rel.startsWith('..')||path.isAbsolute(rel)||!path.basename(file).endsWith('-'+id+'.jsonl'))return fail;
+ if(rel.startsWith('..')||path.isAbsolute(rel)||!isRolloutName(path.basename(file),id))return fail;
  const fd=fs.openSync(file,'r');
  try{
   const size=fs.fstatSync(fd).size;
@@ -151,22 +158,49 @@ function codexTurnState(row,id){
  if(!row?.rollout_path)return {active:false,startedAt:0,mtimeMs:0};
  const root=fs.realpathSync.native(path.join(home,'sessions')),file=fs.realpathSync.native(row.rollout_path);
  const rel=path.relative(root,file);
- if(rel.startsWith('..')||path.isAbsolute(rel)||!path.basename(file).endsWith('-'+id+'.jsonl'))return {active:false,startedAt:0,mtimeMs:0};
+ if(rel.startsWith('..')||path.isAbsolute(rel)||!isRolloutName(path.basename(file),id))return {active:false,startedAt:0,mtimeMs:0};
  const st=fs.statSync(file);
- if(Date.now()-st.mtimeMs>15*60*1000)return {active:false,startedAt:0,mtimeMs:st.mtimeMs};
+ if(Date.now()-st.mtimeMs>2*3600*1000)return {active:false,startedAt:0,mtimeMs:st.mtimeMs};
  const fd=fs.openSync(file,'r');
  try{
-  const offset=Math.max(0,st.size-262144),buf=Buffer.alloc(st.size-offset);
-  fs.readSync(fd,buf,0,buf.length,offset);
-  let active=false,startedAt=0;
-  for(const line of buf.toString('utf8').split('\n').slice(offset?1:0)){
-   let e;try{e=JSON.parse(line)}catch{continue}
-   const p=e?.payload;if(!p)continue;
-   if((e.type==='event_msg'&&(p.type==='task_started'||p.type==='user_message'))||(e.type==='response_item'&&p.type==='message'&&p.role==='user')){
-    active=true;startedAt=Date.parse(e.timestamp)||startedAt
-   }else if(e.type==='event_msg'&&(p.type==='task_complete'||p.type==='turn_aborted'))active=false
+  const chunk=512*1024,limit=32*1024*1024;
+  let pos=st.size,scanned=0,tail=Buffer.alloc(0),active=false,startedAt=0,sawWork=false;
+  while(pos>0&&scanned<limit){
+   const len=Math.min(pos,chunk,limit-scanned);
+   pos-=len;scanned+=len;
+   const buf=Buffer.alloc(len);
+   fs.readSync(fd,buf,0,len,pos);
+   const combined=tail.length?Buffer.concat([buf,tail]):buf;
+   let start=0;
+   if(pos>0){
+    const nl=combined.indexOf(10);
+    if(nl<0){tail=combined.length>4*1024*1024?Buffer.alloc(0):combined;continue}
+    tail=combined.subarray(0,nl);
+    start=nl+1
+   }else tail=Buffer.alloc(0);
+   const lines=combined.subarray(start).toString('utf8').split('\n');
+   for(let i=lines.length-1;i>=0;i--){
+    const line=lines[i];
+    if(!line)continue;
+    if(!sawWork&&/"(?:reasoning|custom_tool_call|function_call|item_completed|token_count|agent_message)"/.test(line))sawWork=true;
+    if(!/"(?:task_complete|turn_aborted|task_started|user_message)"/.test(line))continue;
+    let e;try{e=JSON.parse(line)}catch{continue}
+    if(e?.type!=='event_msg'||!e.payload)continue;
+    const pt=e.payload.type;
+    if(pt==='task_complete'||pt==='turn_aborted'){
+     return active?{active:true,startedAt,mtimeMs:st.mtimeMs}:{active:false,startedAt:0,mtimeMs:st.mtimeMs}
+    }
+    if(pt==='task_started'){
+     return {active:true,startedAt:Date.parse(e.timestamp)||startedAt,mtimeMs:st.mtimeMs}
+    }
+    if(pt==='user_message'){
+     active=true;startedAt=Date.parse(e.timestamp)||startedAt
+    }
+   }
   }
-  return {active,startedAt,mtimeMs:st.mtimeMs}
+  if(active)return {active:true,startedAt,mtimeMs:st.mtimeMs};
+  if(pos>0&&sawWork)return {active:true,startedAt:0,mtimeMs:st.mtimeMs};
+  return {active:false,startedAt:0,mtimeMs:st.mtimeMs}
  }finally{fs.closeSync(fd)}
 }
 function liveStatus(raw,extraRaw){
